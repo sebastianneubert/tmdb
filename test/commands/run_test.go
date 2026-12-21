@@ -1,0 +1,344 @@
+package commands
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/sebastianneubert/tmdb/internal/commands"
+	"github.com/sebastianneubert/tmdb/internal/config"
+	"github.com/sebastianneubert/tmdb/internal/models"
+)
+
+// fakeClient implements commands.Client. Embedding the interface means a method the test
+// did not set up panics, which shows that a command made an unexpected API call.
+type fakeClient struct {
+	commands.Client
+
+	genres    []models.Genre
+	movies    []models.Movie
+	providers map[int]models.RegionProviders // movie ID -> providers (missing = API error)
+	releases  map[int]string                 // movie ID -> certification in DE
+	shows     []models.Show
+	provList  []models.ProviderInfo
+	topCalls  int
+
+	actors     []models.Actor // result of SearchActor and GetPopularActors
+	cast       []models.Movie // result of GetActorCredits
+	creditsFor []int          // actor IDs GetActorCredits was called with
+}
+
+func (f *fakeClient) GetGenres(string) (*models.GenreListResponse, error) {
+	return &models.GenreListResponse{Genres: f.genres}, nil
+}
+
+func (f *fakeClient) page(p int) *models.DiscoverResponse {
+	return &models.DiscoverResponse{Page: p, Results: f.movies, TotalPages: 1, TotalResults: len(f.movies)}
+}
+
+func (f *fakeClient) GetTopRatedMovies(p int, _ string) (*models.DiscoverResponse, error) {
+	f.topCalls++
+	return f.page(p), nil
+}
+
+func (f *fakeClient) GetPopularMovies(p int, _ string) (*models.DiscoverResponse, error) {
+	return f.page(p), nil
+}
+
+func (f *fakeClient) SearchMovie(string, string, string) (*models.DiscoverResponse, error) {
+	return f.page(1), nil
+}
+
+func (f *fakeClient) GetWatchProviders(id int, _ string) (models.RegionProviders, error) {
+	p, ok := f.providers[id]
+	if !ok {
+		return models.RegionProviders{}, errors.New("no data")
+	}
+	return p, nil
+}
+
+func (f *fakeClient) GetReleaseDates(id int) (*models.ReleaseDatesResponse, error) {
+	cert, ok := f.releases[id]
+	if !ok {
+		return &models.ReleaseDatesResponse{}, nil
+	}
+	return &models.ReleaseDatesResponse{Results: []models.CountryReleaseDates{{
+		ISO31661:     "DE",
+		ReleaseDates: []models.ReleaseDateEntry{{Certification: cert, Type: 3}},
+	}}}, nil
+}
+
+func (f *fakeClient) GetExternalIDs(id int) (models.ExternalIDs, error) {
+	return models.ExternalIDs{ID: id, ImdbID: "tt" + strings.Repeat("0", 3)}, nil
+}
+func (f *fakeClient) GetEnglishTitle(int) (string, error)          { return "", nil }
+func (f *fakeClient) GetRegionalTitle(int, string) (string, error) { return "", nil }
+
+func (f *fakeClient) GetWatchProviderList(string) (*models.ProviderListResponse, error) {
+	return &models.ProviderListResponse{Results: f.provList}, nil
+}
+
+func (f *fakeClient) GetTopRatedShows(p int, _ string) (*models.ShowDiscoverResponse, error) {
+	return &models.ShowDiscoverResponse{Page: p, Results: f.shows, TotalPages: 1}, nil
+}
+func (f *fakeClient) GetShowWatchProviders(id int, _ string) (models.RegionProviders, error) {
+	return f.providers[id], nil
+}
+func (f *fakeClient) GetShowExternalIDs(int) (models.ShowExternalIDs, error) {
+	return models.ShowExternalIDs{}, nil
+}
+func (f *fakeClient) GetShowEnglishTitle(int) (string, error) { return "", nil }
+
+func netflix() models.RegionProviders {
+	return models.RegionProviders{Flatrate: []models.Provider{{ProviderName: "Netflix"}}}
+}
+
+// withState swaps config, client factory and stdout for one test and restores all three with
+// t.Cleanup, so a failing test or a panic cannot leak state into the next test.
+// It returns a function that stops capturing and returns what was printed.
+func withState(t *testing.T, cfg config.Config, factory func(string, int) (commands.Client, error)) (finish func() string) {
+	t.Helper()
+
+	oldCfg := config.AppConfig
+	config.AppConfig = cfg
+	t.Cleanup(func() { config.AppConfig = oldCfg })
+
+	if factory != nil {
+		t.Cleanup(commands.SetClientFactory(factory))
+	}
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStdout := os.Stdout
+	os.Stdout = w
+	restored := false
+	restore := func() {
+		if !restored {
+			restored = true
+			os.Stdout = oldStdout
+			w.Close()
+		}
+	}
+	t.Cleanup(restore)
+
+	done := make(chan string)
+	go func() {
+		var buf bytes.Buffer
+		io.Copy(&buf, r)
+		r.Close()
+		done <- buf.String()
+	}()
+
+	return func() string {
+		restore()
+		return <-done
+	}
+}
+
+var testConfig = config.Config{
+	APIKey: "test-key", Region: "DE", Providers: "Netflix",
+	MinRating: 7.5, MinVotes: 1000, Timeout: 5,
+}
+
+// run executes a command with the fake client and returns everything it printed to stdout.
+func run(t *testing.T, fake *fakeClient, args ...string) string {
+	t.Helper()
+	finish := withState(t, testConfig, func(string, int) (commands.Client, error) { return fake, nil })
+	runErr := commands.RunCommand(args)
+	out := finish()
+	if runErr != nil {
+		t.Fatalf("RunCommand(%v): %v", args, runErr)
+	}
+	return out
+}
+
+func movie(id int, title string, rating float64, votes int) models.Movie {
+	return models.Movie{ID: id, Title: title, VoteAverage: rating, VoteCount: votes, ReleaseDate: "2020-05-01"}
+}
+
+func TestTopShowsOnlyMatchingMovies(t *testing.T) {
+	fake := &fakeClient{
+		movies: []models.Movie{
+			movie(1, "Good Movie", 8.4, 5000),
+			movie(2, "Low Rated", 5.0, 5000),
+			movie(3, "Few Votes", 9.0, 10),
+			movie(4, "Not On Netflix", 8.9, 5000),
+			movie(5, "No Provider Data", 8.9, 5000),
+		},
+		providers: map[int]models.RegionProviders{
+			1: netflix(), 2: netflix(), 3: netflix(),
+			4: {Flatrate: []models.Provider{{ProviderName: "Apple TV"}}},
+		},
+	}
+	out := run(t, fake, "top")
+
+	if !strings.Contains(out, "Good Movie") {
+		t.Errorf("expected Good Movie in output:\n%s", out)
+	}
+	for _, hidden := range []string{"Low Rated", "Few Votes", "Not On Netflix", "No Provider Data"} {
+		if strings.Contains(out, hidden) {
+			t.Errorf("%q should be filtered out:\n%s", hidden, out)
+		}
+	}
+	if fake.topCalls != 1 {
+		t.Errorf("TotalPages=1 should stop after one fetch, got %d calls", fake.topCalls)
+	}
+}
+
+func TestTopFlagOverridesConfig(t *testing.T) {
+	fake := &fakeClient{
+		movies:    []models.Movie{movie(1, "Mid Movie", 6.5, 5000)},
+		providers: map[int]models.RegionProviders{1: netflix()},
+	}
+	if out := run(t, fake, "top"); strings.Contains(out, "Mid Movie") {
+		t.Error("6.5 is below the configured 7.5")
+	}
+	if out := run(t, fake, "top", "--min-rating", "6"); !strings.Contains(out, "Mid Movie") {
+		t.Error("--min-rating 6 should let the movie through")
+	}
+}
+
+func TestTopAgeFilter(t *testing.T) {
+	fake := &fakeClient{
+		movies: []models.Movie{
+			movie(1, "Kids Movie", 8.0, 5000),
+			movie(2, "Adult Movie", 8.0, 5000),
+			movie(3, "Unrated Movie", 8.0, 5000),
+		},
+		providers: map[int]models.RegionProviders{1: netflix(), 2: netflix(), 3: netflix()},
+		releases:  map[int]string{1: "6", 2: "18"},
+	}
+
+	out := run(t, fake, "top", "--max-age", "12")
+	if !strings.Contains(out, "Kids Movie") {
+		t.Errorf("age 6 is allowed:\n%s", out)
+	}
+	if strings.Contains(out, "Adult Movie") || strings.Contains(out, "Unrated Movie") {
+		t.Errorf("age 18 and unrated must be hidden:\n%s", out)
+	}
+
+	out = run(t, fake, "top", "--max-age", "12", "--include-unrated")
+	if !strings.Contains(out, "Unrated Movie") {
+		t.Errorf("--include-unrated should show unrated movies:\n%s", out)
+	}
+}
+
+func TestTopRejectsInvalidYear(t *testing.T) {
+	out := run(t, &fakeClient{}, "top", "--year", "1500")
+	if !strings.Contains(out, "invalid year 1500") {
+		t.Errorf("expected invalid year message:\n%s", out)
+	}
+}
+
+func TestPopularShowsMatchingMovies(t *testing.T) {
+	fake := &fakeClient{
+		movies:    []models.Movie{movie(1, "Popular Hit", 8.2, 9000), movie(2, "Flop", 4.0, 9000)},
+		providers: map[int]models.RegionProviders{1: netflix(), 2: netflix()},
+	}
+	out := run(t, fake, "popular")
+	if !strings.Contains(out, "Popular Hit") || strings.Contains(out, "Flop") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	fake := &fakeClient{
+		movies:    []models.Movie{movie(1, "Star Quest", 8.0, 5000), movie(2, "Star Flop", 3.0, 5000)},
+		providers: map[int]models.RegionProviders{1: netflix(), 2: netflix()},
+	}
+	out := run(t, fake, "search", "star")
+	if !strings.Contains(out, "Star Quest") || strings.Contains(out, "Star Flop") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+
+	out = run(t, &fakeClient{}, "search", "nothing")
+	if !strings.Contains(out, `No movies found for "nothing"`) {
+		t.Errorf("expected no-results message:\n%s", out)
+	}
+}
+
+func TestSearchRequiresQuery(t *testing.T) {
+	finish := withState(t, testConfig, nil)
+	err := commands.RunCommand([]string{"search"})
+	finish()
+	if err == nil {
+		t.Error("search without a query should fail argument validation")
+	}
+}
+
+func TestShows(t *testing.T) {
+	fake := &fakeClient{
+		shows: []models.Show{
+			{ID: 10, Name: "Great Series", VoteAverage: 8.8, VoteCount: 4000, FirstAirDate: "2019-01-01"},
+			{ID: 11, Name: "Bad Series", VoteAverage: 4.0, VoteCount: 4000},
+		},
+		providers: map[int]models.RegionProviders{10: netflix(), 11: netflix()},
+	}
+	out := run(t, fake, "shows")
+	if !strings.Contains(out, "Great Series") || strings.Contains(out, "Bad Series") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+	if !strings.Contains(out, "Displayed 1 top-rated TV shows") {
+		t.Errorf("expected summary:\n%s", out)
+	}
+}
+
+func TestGenresSortedByName(t *testing.T) {
+	fake := &fakeClient{genres: []models.Genre{{ID: 2, Name: "Western"}, {ID: 1, Name: "Action"}, {ID: 3, Name: "Drama"}}}
+	out := run(t, fake, "genres")
+	if !strings.Contains(out, "3 total") {
+		t.Errorf("expected total count:\n%s", out)
+	}
+	if strings.Index(out, "Action") > strings.Index(out, "Drama") {
+		t.Errorf("genres should be sorted by name:\n%s", out)
+	}
+}
+
+func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
+	fake := &fakeClient{provList: []models.ProviderInfo{{ID: 8, Name: "Netflix"}, {ID: 9, Name: "Disney Plus"}}}
+
+	out := run(t, fake, "providers")
+	if !strings.Contains(out, "✓ Netflix") {
+		t.Errorf("configured provider should be marked:\n%s", out)
+	}
+	if strings.Contains(out, "match no TMDb provider name") {
+		t.Errorf("Netflix exists, no warning expected:\n%s", out)
+	}
+
+	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "providers")
+	if !strings.Contains(out, "match no TMDb provider name") {
+		t.Errorf("expected warning for unknown provider:\n%s", out)
+	}
+}
+
+func TestMissingAPIKeyIsReported(t *testing.T) {
+	// no key, and the real client factory
+	finish := withState(t, config.Config{}, nil)
+	err := commands.RunCommand([]string{"genres"})
+	out := finish()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "TMDB_API_KEY is required") {
+		t.Errorf("expected missing key error, got:\n%s", out)
+	}
+}
+
+func (f *fakeClient) SearchActor(string, string) (*models.ActorSearchResponse, error) {
+	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
+}
+
+func (f *fakeClient) GetPopularActors(string, int) (*models.ActorSearchResponse, error) {
+	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
+}
+
+func (f *fakeClient) GetActorCredits(id int, _ string) (*models.ActorCreditsResponse, error) {
+	f.creditsFor = append(f.creditsFor, id)
+	return &models.ActorCreditsResponse{ID: id, Cast: f.cast}, nil
+}

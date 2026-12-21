@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/api"
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
@@ -105,7 +104,7 @@ func runActor(cmd *cobra.Command, args []string) {
 
 	finalMaxAge, finalIncludeUnrated := resolveAgeFlags(cmd, cfg, actorMaxAge, actorIncludeUnrated)
 
-	client, err := api.NewClient(cfg.APIKey, finalTimeout)
+	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
@@ -200,7 +199,7 @@ func displayActorMatches(actors []models.Actor) {
 	display.DisplaySeparator()
 }
 
-func displayPopularActors(client *api.Client, language string) {
+func displayPopularActors(client Client, language string) {
 	fmt.Println("Fetching popular actors...")
 	fmt.Println("Popular actors:")
 
@@ -241,7 +240,7 @@ func displayPopularActors(client *api.Client, language string) {
 	fmt.Printf("Showing top %d popular actors\n", displayCount)
 }
 
-func displayActorFilmography(client *api.Client, actor models.Actor, finalRegion, finalProviders string, finalMinRating float64, finalMinVotes int, desiredProviders map[string]bool, genreFilter string, genreList []models.Genre, genreMap map[string]int, ageFilter *processor.AgeFilter) {
+func displayActorFilmography(client Client, actor models.Actor, finalRegion, finalProviders string, finalMinRating float64, finalMinVotes int, desiredProviders map[string]bool, genreFilter string, genreList []models.Genre, genreMap map[string]int, ageFilter *processor.AgeFilter) {
 	fmt.Printf("Found: %s (TMDb ID: %d)\n", display.TitleStyle.Render(actor.Name), actor.ID)
 	fmt.Printf("Fetching filmography...\n\n")
 

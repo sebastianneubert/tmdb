@@ -1,12 +1,16 @@
 package api_test
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/sebastianneubert/tmdb/internal/api"
+	"github.com/sebastianneubert/tmdb/internal/config"
 )
 
 func TestWithBaseURLRoutesRequests(t *testing.T) {
@@ -63,5 +67,94 @@ func TestNonOKStatusIsError(t *testing.T) {
 	c, _ := api.NewClient("bad", 2, api.WithBaseURL(srv.URL))
 	if _, err := c.GetPopularMovies(1, "en-US"); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Errorf("want 401 error, got %v", err)
+	}
+}
+
+// captureStderr runs f and returns everything it wrote to os.Stderr.
+func captureStderr(t *testing.T, f func()) string {
+	t.Helper()
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		var buf bytes.Buffer
+		io.Copy(&buf, r)
+		done <- buf.String()
+	}()
+	defer func() { os.Stderr = old }()
+
+	f()
+	w.Close()
+	return <-done
+}
+
+func TestDebugDumpGoesToStderrNotStdout(t *testing.T) {
+	old := config.AppConfig
+	config.AppConfig.DEBUG = true
+	defer func() { config.AppConfig = old }()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"page":1,"results":[]}`))
+	}))
+	defer srv.Close()
+	c, _ := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
+
+	// stdout must stay clean so that piping works
+	oldOut := os.Stdout
+	outR, outW, _ := os.Pipe()
+	os.Stdout = outW
+	var stderr string
+	stderr = captureStderr(t, func() {
+		if _, err := c.GetPopularMovies(1, "en"); err != nil {
+			t.Error(err)
+		}
+	})
+	outW.Close()
+	os.Stdout = oldOut
+	stdout, _ := io.ReadAll(outR)
+
+	if len(stdout) != 0 {
+		t.Errorf("debug output leaked to stdout: %q", stdout)
+	}
+	if !strings.Contains(stderr, "API Response Body") || !strings.Contains(stderr, "\"page\": 1") {
+		t.Errorf("expected the pretty-printed response on stderr, got %q", stderr)
+	}
+}
+
+func TestDebugDumpPrintsNonJSONBodyAsIs(t *testing.T) {
+	old := config.AppConfig
+	config.AppConfig.DEBUG = true
+	defer func() { config.AppConfig = old }()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "<html>Bad Gateway</html>", http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	c, _ := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
+
+	var err error
+	stderr := captureStderr(t, func() { _, err = c.GetPopularMovies(1, "en") })
+	if err == nil || !strings.Contains(err.Error(), "502") {
+		t.Errorf("want 502 error, got %v", err)
+	}
+	if !strings.Contains(stderr, "<html>Bad Gateway</html>") {
+		t.Errorf("expected the raw body on stderr, got %q", stderr)
+	}
+}
+
+func TestNoDebugOutputByDefault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"results":[]}`))
+	}))
+	defer srv.Close()
+	c, _ := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
+
+	stderr := captureStderr(t, func() { c.GetPopularMovies(1, "en") })
+	if stderr != "" {
+		t.Errorf("expected no output without DEBUG, got %q", stderr)
 	}
 }

@@ -166,3 +166,24 @@ func TestDisplayMovieShowsAgeRatingOnlyWhenAvailable(t *testing.T) {
 		}
 	})
 }
+
+func TestDisplayMovieTruncatesLongOverview(t *testing.T) {
+	long := strings.Repeat("word ", 40) // 200 characters
+	output := captureOutput(func() {
+		display.DisplayMovie(display.MovieDisplay{Number: 1, Title: "T", Overview: long, TmdbID: 1})
+	})
+	if !strings.Contains(output, "...") {
+		t.Errorf("long overview should be cut with an ellipsis:\n%s", output)
+	}
+	if strings.Contains(output, long) {
+		t.Error("the full overview must not be printed")
+	}
+
+	short := "A short overview."
+	output = captureOutput(func() {
+		display.DisplayMovie(display.MovieDisplay{Number: 1, Title: "T", Overview: short, TmdbID: 1})
+	})
+	if !strings.Contains(output, short) || strings.Contains(output, short+"...") {
+		t.Errorf("short overview should stay untouched:\n%s", output)
+	}
+}
