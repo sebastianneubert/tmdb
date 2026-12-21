@@ -1,14 +1,14 @@
 package models
 
 type Show struct {
-	ID             int     `json:"id"`
-	Name           string  `json:"name"`
-	OriginalName   string  `json:"original_name"`
-	Overview       string  `json:"overview"`
-	FirstAirDate   string  `json:"first_air_date"`
-	VoteAverage    float64 `json:"vote_average"`
-	VoteCount      int     `json:"vote_count"`
-	OriginalLanguage string `json:"original_language"`
+	ID               int     `json:"id"`
+	Name             string  `json:"name"`
+	OriginalName     string  `json:"original_name"`
+	Overview         string  `json:"overview"`
+	FirstAirDate     string  `json:"first_air_date"`
+	VoteAverage      float64 `json:"vote_average"`
+	VoteCount        int     `json:"vote_count"`
+	OriginalLanguage string  `json:"original_language"`
 }
 
 type ShowDiscoverResponse struct {
