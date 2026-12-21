@@ -3,7 +3,6 @@ package processor
 import (
 	"fmt"
 
-	"github.com/sebastianneubert/tmdb/internal/api"
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -22,14 +21,20 @@ type FilterConfig struct {
 	AgeFilter *AgeFilter
 }
 
+// ProviderClient is the part of the TMDb API the processor needs.
+type ProviderClient interface {
+	GetWatchProviders(movieID int, region string) (models.RegionProviders, error)
+}
+
 // MovieProcessor handles fetching, filtering, and processing movies
 type MovieProcessor struct {
-	client *api.Client
+	client ProviderClient
 	config FilterConfig
 }
 
 // NewMovieProcessor creates a new MovieProcessor instance
-func NewMovieProcessor(client *api.Client, config FilterConfig) *MovieProcessor {
+// A nil client skips the streaming availability check.
+func NewMovieProcessor(client ProviderClient, config FilterConfig) *MovieProcessor {
 	return &MovieProcessor{
 		client: client,
 		config: config,

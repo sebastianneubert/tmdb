@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/api"
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
@@ -45,7 +44,7 @@ func runProviders(cmd *cobra.Command, args []string) {
 		region = providersRegion
 	}
 
-	client, err := api.NewClient(cfg.APIKey, cfg.Timeout)
+	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return

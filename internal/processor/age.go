@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/api"
 	"github.com/sebastianneubert/tmdb/internal/filters"
+	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
 // AgeLookupFunc returns the age recommendation of a movie. The bool is false
@@ -25,9 +25,14 @@ type AgeFilter struct {
 	hiddenUnrated int
 }
 
+// ReleaseDatesClient is the part of the TMDb API the age filter needs.
+type ReleaseDatesClient interface {
+	GetReleaseDates(movieID int) (*models.ReleaseDatesResponse, error)
+}
+
 // NewAgeFilter creates an age filter that looks up certifications via the TMDb API.
 // It returns nil if maxAge <= 0, i.e. if the filter is switched off.
-func NewAgeFilter(client *api.Client, region string, maxAge int, includeUnrated bool) *AgeFilter {
+func NewAgeFilter(client ReleaseDatesClient, region string, maxAge int, includeUnrated bool) *AgeFilter {
 	if maxAge <= 0 {
 		return nil
 	}

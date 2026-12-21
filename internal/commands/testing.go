@@ -1,0 +1,36 @@
+package commands
+
+import "github.com/spf13/pflag"
+
+// SetClientFactory replaces the API client factory and returns a function that restores
+// the previous one. It exists so tests can inject a fake client.
+func SetClientFactory(f func(apiKey string, timeout int) (Client, error)) (restore func()) {
+	old := newClient
+	newClient = f
+	return func() { newClient = old }
+}
+
+// RunCommand runs a single command (e.g. "top", "--min-rating", "8") the way the CLI would,
+// but without loading config files: the caller controls config.AppConfig. Flags are reset
+// to their defaults first, because the commands keep their flag values in package variables.
+// It is meant for tests.
+func RunCommand(args []string) error {
+	cmd, rest, err := rootCmd.Find(args)
+	if err != nil {
+		return err
+	}
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		_ = f.Value.Set(f.DefValue)
+		f.Changed = false
+	})
+	if err := cmd.ParseFlags(rest); err != nil {
+		return err
+	}
+	if cmd.Args != nil {
+		if err := cmd.Args(cmd, cmd.Flags().Args()); err != nil {
+			return err
+		}
+	}
+	cmd.Run(cmd, cmd.Flags().Args())
+	return nil
+}

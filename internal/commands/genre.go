@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/api"
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/spf13/cobra"
@@ -34,7 +33,7 @@ func init() {
 func runGenres(cmd *cobra.Command, args []string) {
 	cfg := config.Get()
 
-	client, err := api.NewClient(cfg.APIKey, cfg.Timeout)
+	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
