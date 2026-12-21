@@ -25,6 +25,10 @@ type fakeClient struct {
 	shows     []models.Show
 	provList  []models.ProviderInfo
 	topCalls  int
+
+	actors     []models.Actor // result of SearchActor and GetPopularActors
+	cast       []models.Movie // result of GetActorCredits
+	creditsFor []int          // actor IDs GetActorCredits was called with
 }
 
 func (f *fakeClient) GetGenres(string) (*models.GenreListResponse, error) {
@@ -307,4 +311,17 @@ func TestMissingAPIKeyIsReported(t *testing.T) {
 	if !strings.Contains(string(out), "TMDB_API_KEY is required") {
 		t.Errorf("expected missing key error, got:\n%s", out)
 	}
+}
+
+func (f *fakeClient) SearchActor(string, string) (*models.ActorSearchResponse, error) {
+	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
+}
+
+func (f *fakeClient) GetPopularActors(string, int) (*models.ActorSearchResponse, error) {
+	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
+}
+
+func (f *fakeClient) GetActorCredits(id int, _ string) (*models.ActorCreditsResponse, error) {
+	f.creditsFor = append(f.creditsFor, id)
+	return &models.ActorCreditsResponse{ID: id, Cast: f.cast}, nil
 }

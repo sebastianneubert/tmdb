@@ -1,0 +1,172 @@
+package commands
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sebastianneubert/tmdb/internal/models"
+)
+
+func twoActors() []models.Actor {
+	return []models.Actor{
+		{ID: 100, Name: "Less Famous", Popularity: 5},
+		{ID: 200, Name: "Very Famous", Popularity: 50},
+	}
+}
+
+func TestActorWithoutNameListsPopularActors(t *testing.T) {
+	out := run(t, &fakeClient{actors: twoActors()}, "actor")
+	if !strings.Contains(out, "Showing top 2 popular actors") {
+		t.Errorf("expected summary:\n%s", out)
+	}
+	if strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
+		t.Errorf("actors should be sorted by popularity:\n%s", out)
+	}
+}
+
+func TestActorListFlagWithNameStillListsPopular(t *testing.T) {
+	out := run(t, &fakeClient{actors: twoActors()}, "actor", "Famous", "--list")
+	if !strings.Contains(out, "Popular actors:") {
+		t.Errorf("--list shows the popular actors:\n%s", out)
+	}
+}
+
+func TestActorMultipleMatchesAsksToChoose(t *testing.T) {
+	fake := &fakeClient{actors: twoActors()}
+	out := run(t, fake, "actor", "Famous")
+	if !strings.Contains(out, "Found 2 actors matching 'Famous'") {
+		t.Errorf("expected disambiguation:\n%s", out)
+	}
+	if !strings.Contains(out, `tmdb actor "Famous" 1`) {
+		t.Errorf("expected usage hint:\n%s", out)
+	}
+	if len(fake.creditsFor) != 0 {
+		t.Error("no filmography should be fetched before the user chooses")
+	}
+}
+
+func TestActorIndexUsesPopularityOrder(t *testing.T) {
+	fake := &fakeClient{actors: twoActors(), cast: nil}
+	run(t, fake, "actor", "Famous", "1")
+	run(t, fake, "actor", "Famous", "2")
+	// 1 = most popular (ID 200), 2 = second (ID 100), although the API returned them the other way round
+	if want := []int{200, 100}; !reflect.DeepEqual(fake.creditsFor, want) {
+		t.Errorf("credits fetched for %v, want %v", fake.creditsFor, want)
+	}
+}
+
+func TestActorInvalidIndex(t *testing.T) {
+	fake := &fakeClient{actors: twoActors()}
+
+	for _, idx := range []string{"0", "abc"} {
+		out := run(t, fake, "actor", "Famous", idx)
+		if !strings.Contains(out, "Invalid actor index: "+idx) {
+			t.Errorf("index %q: expected error:\n%s", idx, out)
+		}
+	}
+
+	out := run(t, fake, "actor", "Famous", "5")
+	if !strings.Contains(out, "Found only 2 actors") || !strings.Contains(out, "use 1-2") {
+		t.Errorf("expected out-of-range message:\n%s", out)
+	}
+	if len(fake.creditsFor) != 0 {
+		t.Error("no filmography should be fetched for invalid indexes")
+	}
+}
+
+func TestActorNoMatch(t *testing.T) {
+	out := run(t, &fakeClient{}, "actor", "Nobody")
+	if !strings.Contains(out, "No actors found matching 'Nobody'") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+func TestActorFilmographyFiltersMovies(t *testing.T) {
+	fake := &fakeClient{
+		actors: []models.Actor{{ID: 7, Name: "Solo Star", Popularity: 9}},
+		cast: []models.Movie{
+			movie(1, "Great Role", 8.3, 5000),
+			movie(2, "Bad Film", 4.0, 5000),
+			movie(3, "Obscure Film", 8.0, 20),
+			movie(4, "Other Streamer", 8.5, 5000),
+		},
+		providers: map[int]models.RegionProviders{
+			1: netflix(), 2: netflix(), 3: netflix(),
+			4: {Flatrate: []models.Provider{{ProviderName: "Apple TV"}}},
+		},
+	}
+	out := run(t, fake, "actor", "Solo Star")
+
+	if !strings.Contains(out, "Great Role") {
+		t.Errorf("expected Great Role:\n%s", out)
+	}
+	for _, hidden := range []string{"Bad Film", "Obscure Film", "Other Streamer"} {
+		if strings.Contains(out, hidden) {
+			t.Errorf("%q should be filtered out:\n%s", hidden, out)
+		}
+	}
+	if !strings.Contains(out, "Found 1 movies starring Solo Star") {
+		t.Errorf("expected summary:\n%s", out)
+	}
+	if !reflect.DeepEqual(fake.creditsFor, []int{7}) {
+		t.Errorf("credits fetched for %v", fake.creditsFor)
+	}
+}
+
+func TestActorFilmographyNothingMatches(t *testing.T) {
+	fake := &fakeClient{
+		actors: []models.Actor{{ID: 7, Name: "Solo Star"}},
+		cast:   []models.Movie{movie(1, "Bad Film", 4.0, 5000), movie(2, "Fine Film", 8.0, 5000)},
+		providers: map[int]models.RegionProviders{
+			2: {Flatrate: []models.Provider{{ProviderName: "Apple TV"}}},
+		},
+	}
+	out := run(t, fake, "actor", "Solo Star")
+	if !strings.Contains(out, "No movies found for Solo Star") {
+		t.Errorf("expected no-results message:\n%s", out)
+	}
+	// only the movie that passed the rating filter counts as checked
+	if !strings.Contains(out, "Checked 1 movies meeting criteria") {
+		t.Errorf("unexpected checked count:\n%s", out)
+	}
+}
+
+func TestActorNoCredits(t *testing.T) {
+	fake := &fakeClient{actors: []models.Actor{{ID: 7, Name: "Solo Star"}}}
+	out := run(t, fake, "actor", "Solo Star")
+	if !strings.Contains(out, "No movie credits found") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+func TestActorGenreFilter(t *testing.T) {
+	action := movie(1, "Action Film", 8.0, 5000)
+	action.GenreIDs = []int{28}
+	drama := movie(2, "Drama Film", 8.0, 5000)
+	drama.GenreIDs = []int{18}
+
+	fake := &fakeClient{
+		actors:    []models.Actor{{ID: 7, Name: "Solo Star"}},
+		genres:    []models.Genre{{ID: 28, Name: "Action"}, {ID: 18, Name: "Drama"}},
+		cast:      []models.Movie{action, drama},
+		providers: map[int]models.RegionProviders{1: netflix(), 2: netflix()},
+	}
+	out := run(t, fake, "actor", "Solo Star", "--genre", "Action")
+	if !strings.Contains(out, "Action Film") || strings.Contains(out, "Drama Film") {
+		t.Errorf("genre filter not applied:\n%s", out)
+	}
+}
+
+func TestActorAgeFilter(t *testing.T) {
+	fake := &fakeClient{
+		actors:    []models.Actor{{ID: 7, Name: "Solo Star"}},
+		cast:      []models.Movie{movie(1, "Family Film", 8.0, 5000), movie(2, "Horror Film", 8.0, 5000)},
+		providers: map[int]models.RegionProviders{1: netflix(), 2: netflix()},
+		releases:  map[int]string{1: "6", 2: "16"},
+	}
+	out := run(t, fake, "actor", "Solo Star", "--max-age", "12")
+	if !strings.Contains(out, "Family Film") || strings.Contains(out, "Horror Film") {
+		t.Errorf("age filter not applied:\n%s", out)
+	}
+}
