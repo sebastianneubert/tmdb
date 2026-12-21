@@ -1,6 +1,7 @@
 # tmdb - The movie db CLI tool
 
 [![Tests](https://github.com/sebastianneubert/tmdb/actions/workflows/tests.yml/badge.svg)](https://github.com/sebastianneubert/tmdb/actions/workflows/tests.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsebastianneubert%2Ftmdb%2Fbadges%2Fcoverage.json)](https://github.com/sebastianneubert/tmdb/actions/workflows/tests.yml)
 
 CLI tool to discover hidden gems in your streaming libraries. Fetches data from TMDB and your streaming services to 
 help you find movies and shows you might have missed. 

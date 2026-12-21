@@ -11,7 +11,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -24,5 +26,78 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
+      # The tests live in ./test, so -coverpkg is needed to measure internal/.
       - name: Run tests
-        run: go test ./test/... -v
+        run: go test -race -coverpkg=./internal/... -coverprofile=coverage.out ./test/... -v
+
+      - name: Calculate coverage
+        id: coverage
+        run: |
+          percent=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%", "", $3); print $3}')
+          echo "percent=${percent}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Test coverage: ${percent}%"
+            echo
+            echo '| Package | Coverage |'
+            echo '|---|---|'
+            # Every test binary writes all blocks, so merge duplicate blocks first.
+            awk 'NR > 1 {
+                stmts[$1] = $2
+                if ($3 > 0) hit[$1] = 1
+              }
+              END {
+                for (block in stmts) {
+                  split(block, a, ":"); dir = a[1]; sub("/[^/]*$", "", dir)
+                  total[dir] += stmts[block]
+                  if (block in hit) covered[dir] += stmts[block]
+                }
+                for (d in total) printf "| %s | %.1f%% |\n", d, 100 * covered[d] / total[d]
+              }' coverage.out | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage profile
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.out
+
+  # Publishes the coverage badge data on the "badges" branch. Only runs for pushes to main.
+  coverage-badge:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Write badge data to the badges branch
+        env:
+          COVERAGE: ${{ needs.test.outputs.coverage }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          percent=${COVERAGE%.*}
+          if   [ "$percent" -ge 80 ]; then color=brightgreen
+          elif [ "$percent" -ge 60 ]; then color=yellow
+          else color=red
+          fi
+
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git clone --depth 1 --branch badges "$remote" badges 2>/dev/null; then
+            cd badges
+          else
+            mkdir badges && cd badges
+            git init -q -b badges
+            git remote add origin "$remote"
+          fi
+
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$COVERAGE" "$color" > coverage.json
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add coverage.json
+          if git diff --cached --quiet; then
+            echo "Badge unchanged"
+          else
+            git commit -q -m "Update coverage badge to ${COVERAGE}%"
+            git push origin badges
+          fi
