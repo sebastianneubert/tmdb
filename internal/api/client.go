@@ -2,39 +2,60 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"strings"
 	"time"
-	"bytes"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 )
 
-const baseURL = "https://api.themoviedb.org/3"
-
 type Client struct {
+	baseURL    string
 	apiKey     string
 	httpClient *http.Client
 	timeout    time.Duration
 }
 
-func NewClient(apiKey string, timeout int) (*Client, error) {
+// Option customizes a Client.
+type Option func(*Client)
+
+// WithBaseURL overrides the API base URL. An empty value keeps the default.
+func WithBaseURL(u string) Option {
+	return func(c *Client) {
+		if u = strings.TrimRight(strings.TrimSpace(u), "/"); u != "" {
+			c.baseURL = u
+		}
+	}
+}
+
+// NewClient creates a client. The base URL comes from the config (API_BASE_URL)
+// and defaults to config.DefaultAPIBaseURL; options are applied last.
+func NewClient(apiKey string, timeout int, opts ...Option) (*Client, error) {
 	if apiKey == "" {
 		return nil, fmt.Errorf("TMDB_API_KEY is required")
 	}
 
-	return &Client{
+	c := &Client{
+		baseURL:    config.DefaultAPIBaseURL,
 		apiKey:     apiKey,
 		httpClient: &http.Client{Timeout: time.Duration(timeout) * time.Second},
 		timeout:    time.Duration(timeout) * time.Second,
-	}, nil
+	}
+	WithBaseURL(config.Get().BaseURL)(c)
+	for _, o := range opts {
+		o(c)
+	}
+	return c, nil
 }
 
 func (c *Client) createRequest(apiPath string, params url.Values) (*http.Request, error) {
 	params.Set("api_key", c.apiKey)
-	fullURL := fmt.Sprintf("%s%s?%s", baseURL, apiPath, params.Encode())
+	fullURL := fmt.Sprintf("%s%s?%s", c.baseURL, apiPath, params.Encode())
 
 	req, err := http.NewRequest("GET", fullURL, nil)
 	if err != nil {
@@ -46,57 +67,46 @@ func (c *Client) createRequest(apiPath string, params url.Values) (*http.Request
 }
 
 func (c *Client) doRequest(req *http.Request, target interface{}) error {
-    cfg := config.Get()
+	cfg := config.Get()
 
-    resp, err := c.httpClient.Do(req)
-    if err != nil {
-        return fmt.Errorf("request failed: %w", err)
-    }
-    defer resp.Body.Close()
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		// url.Error contains the full URL including the api_key query parameter.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return fmt.Errorf("request failed: %w", err)
+	}
+	defer resp.Body.Close()
 
-    // --- DEBUGGING STEP START ---
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("failed to read response body: %w", err)
+	}
 
-    // 1. Read the entire response body into a byte slice.
-    bodyBytes, readErr := io.ReadAll(resp.Body)
-    if readErr != nil {
-        return fmt.Errorf("failed to read response body: %w", readErr)
-    }
+	if cfg.DEBUG {
+		debugDump(bodyBytes)
+	}
 
-    // 2. Print the raw JSON response for debugging.
-    // Use json.MarshalIndent for a pretty-printed output.
-    // NOTE: This uses the "encoding/json" package.
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(bodyBytes))
+	}
 
-    if cfg.DEBUG {
-      var raw map[string]interface{}
-      if err := json.Unmarshal(bodyBytes, &raw); err == nil {
-          // Pretty-print if it's valid JSON
-          prettyJSON, _ := json.MarshalIndent(raw, "", "  ")
-          fmt.Println("--- API Response Body (Pretty) ---")
-          fmt.Println(string(prettyJSON))
-          fmt.Println("----------------------------------")
-      } else {
-          // If it's not JSON (e.g., HTML error), print it as raw text
-          fmt.Println("--- API Response Body (Raw Text) ---")
-          fmt.Println(string(bodyBytes))
-          fmt.Println("------------------------------------")
-      }
-    }
+	if err := json.Unmarshal(bodyBytes, target); err != nil {
+		return fmt.Errorf("failed to decode response: %w", err)
+	}
 
-    // 3. Create a new io.Reader from the byte slice.
-    // This allows the JSON decoder to read the data.
-    newBodyReader := bytes.NewReader(bodyBytes)
+	return nil
+}
 
-    // --- DEBUGGING STEP END ---
-
-    if resp.StatusCode != http.StatusOK {
-        // Use the read body for the error message
-        return fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(bodyBytes))
-    }
-
-    // Use the new reader for decoding.
-    if err := json.NewDecoder(newBodyReader).Decode(target); err != nil {
-        return fmt.Errorf("failed to decode response: %w", err)
-    }
-
-    return nil
+// debugDump prints the raw response to stderr so it does not pollute piped stdout.
+func debugDump(body []byte) {
+	var raw interface{}
+	if err := json.Unmarshal(body, &raw); err == nil {
+		if pretty, err := json.MarshalIndent(raw, "", "  "); err == nil {
+			body = pretty
+		}
+	}
+	fmt.Fprintf(os.Stderr, "--- API Response Body ---\n%s\n-------------------------\n", body)
 }

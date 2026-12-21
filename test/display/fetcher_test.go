@@ -9,9 +9,9 @@ import (
 
 // MockFetcherAPIClient is a mock API client for DetailsFetcher testing
 type MockFetcherAPIClient struct {
-	ExternalIDsToReturn models.ExternalIDs
+	ExternalIDsToReturn  models.ExternalIDs
 	EnglishTitleToReturn string
-	ShouldFail          bool
+	ShouldFail           bool
 }
 
 func (m *MockFetcherAPIClient) GetExternalIDs(movieID int) (models.ExternalIDs, error) {

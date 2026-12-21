@@ -48,7 +48,7 @@ func TestMovieProcessorWithSuccessfulFetch(t *testing.T) {
 		fetchCallCount++
 		if page > mockClient.Pages {
 			return &models.DiscoverResponse{
-				Results:   []models.Movie{},
+				Results:    []models.Movie{},
 				TotalPages: mockClient.Pages,
 			}, nil
 		}
