@@ -38,6 +38,8 @@ go build -o tmdb cmd/main.go # or make build
     API_TIMEOUT_SECONDS=20
     # hide movies with an age rating above this age, 0 = off
     # MAX_AGE=12
+    # optional: override the TMDb API base URL (default https://api.themoviedb.org/3)
+    # API_BASE_URL=https://api.themoviedb.org/3
     # DEBUG=true
     ```
 

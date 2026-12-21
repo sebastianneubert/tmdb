@@ -12,6 +12,7 @@ const (
 	DefaultRegion       = "DE"
 	DefaultProviders    = "Netflix,DisneyPlus,Wow,RtlPlus,AmazonPrime"
 	DefaultTimeout      = 20
+	DefaultAPIBaseURL   = "https://api.themoviedb.org/3"
 	DefaultMinRating    = 7.5
 	DefaultMinVotes     = 1000
 	DefaultMaxAge       = 0 // 0 = age filter off
@@ -28,6 +29,8 @@ type Config struct {
 	MinVotes  int     `mapstructure:"MIN_VOTES"`
 	Timeout   int     `mapstructure:"API_TIMEOUT_SECONDS"`
 	DEBUG     bool    `mapstructure:"DEBUG"`
+	// BaseURL is the TMDb API base URL (optional, rarely needs changing).
+	BaseURL string `mapstructure:"API_BASE_URL"`
 
 	// MaxAge hides movies with an age recommendation above this age (0 = off).
 	MaxAge int `mapstructure:"MAX_AGE"`
@@ -68,6 +71,7 @@ func InitWith(opts InitOptions) {
 	viper.SetDefault("API_TIMEOUT_SECONDS", DefaultTimeout)
 	viper.SetDefault("MAX_AGE", DefaultMaxAge)
 	viper.SetDefault("INCLUDE_UNRATED", false)
+	viper.SetDefault("API_BASE_URL", DefaultAPIBaseURL)
 	viper.SetDefault("DEBUG", DefaultDebug)
 	viper.SetDefault("TMDB_API_KEY", "")
 

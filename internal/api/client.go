@@ -8,34 +8,54 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 )
 
-const baseURL = "https://api.themoviedb.org/3"
-
 type Client struct {
+	baseURL    string
 	apiKey     string
 	httpClient *http.Client
 	timeout    time.Duration
 }
 
-func NewClient(apiKey string, timeout int) (*Client, error) {
+// Option customizes a Client.
+type Option func(*Client)
+
+// WithBaseURL overrides the API base URL. An empty value keeps the default.
+func WithBaseURL(u string) Option {
+	return func(c *Client) {
+		if u = strings.TrimRight(strings.TrimSpace(u), "/"); u != "" {
+			c.baseURL = u
+		}
+	}
+}
+
+// NewClient creates a client. The base URL comes from the config (API_BASE_URL)
+// and defaults to config.DefaultAPIBaseURL; options are applied last.
+func NewClient(apiKey string, timeout int, opts ...Option) (*Client, error) {
 	if apiKey == "" {
 		return nil, fmt.Errorf("TMDB_API_KEY is required")
 	}
 
-	return &Client{
+	c := &Client{
+		baseURL:    config.DefaultAPIBaseURL,
 		apiKey:     apiKey,
 		httpClient: &http.Client{Timeout: time.Duration(timeout) * time.Second},
 		timeout:    time.Duration(timeout) * time.Second,
-	}, nil
+	}
+	WithBaseURL(config.Get().BaseURL)(c)
+	for _, o := range opts {
+		o(c)
+	}
+	return c, nil
 }
 
 func (c *Client) createRequest(apiPath string, params url.Values) (*http.Request, error) {
 	params.Set("api_key", c.apiKey)
-	fullURL := fmt.Sprintf("%s%s?%s", baseURL, apiPath, params.Encode())
+	fullURL := fmt.Sprintf("%s%s?%s", c.baseURL, apiPath, params.Encode())
 
 	req, err := http.NewRequest("GET", fullURL, nil)
 	if err != nil {
