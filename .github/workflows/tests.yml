@@ -66,6 +66,10 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Two quick pushes to main must not push to the badges branch at the same time.
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: false
     permissions:
       contents: write
 
