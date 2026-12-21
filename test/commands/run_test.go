@@ -96,38 +96,61 @@ func netflix() models.RegionProviders {
 	return models.RegionProviders{Flatrate: []models.Provider{{ProviderName: "Netflix"}}}
 }
 
-// run executes a command with the fake client and returns everything it printed to stdout.
-func run(t *testing.T, fake *fakeClient, args ...string) string {
+// withState swaps config, client factory and stdout for one test and restores all three with
+// t.Cleanup, so a failing test or a panic cannot leak state into the next test.
+// It returns a function that stops capturing and returns what was printed.
+func withState(t *testing.T, cfg config.Config, factory func(string, int) (commands.Client, error)) (finish func() string) {
 	t.Helper()
 
 	oldCfg := config.AppConfig
-	config.AppConfig = config.Config{
-		APIKey: "test-key", Region: "DE", Providers: "Netflix",
-		MinRating: 7.5, MinVotes: 1000, Timeout: 5,
-	}
-	restore := commands.SetClientFactory(func(string, int) (commands.Client, error) { return fake, nil })
+	config.AppConfig = cfg
+	t.Cleanup(func() { config.AppConfig = oldCfg })
 
-	oldStdout := os.Stdout
+	if factory != nil {
+		t.Cleanup(commands.SetClientFactory(factory))
+	}
+
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+	oldStdout := os.Stdout
 	os.Stdout = w
+	restored := false
+	restore := func() {
+		if !restored {
+			restored = true
+			os.Stdout = oldStdout
+			w.Close()
+		}
+	}
+	t.Cleanup(restore)
+
 	done := make(chan string)
 	go func() {
 		var buf bytes.Buffer
 		io.Copy(&buf, r)
+		r.Close()
 		done <- buf.String()
 	}()
 
+	return func() string {
+		restore()
+		return <-done
+	}
+}
+
+var testConfig = config.Config{
+	APIKey: "test-key", Region: "DE", Providers: "Netflix",
+	MinRating: 7.5, MinVotes: 1000, Timeout: 5,
+}
+
+// run executes a command with the fake client and returns everything it printed to stdout.
+func run(t *testing.T, fake *fakeClient, args ...string) string {
+	t.Helper()
+	finish := withState(t, testConfig, func(string, int) (commands.Client, error) { return fake, nil })
 	runErr := commands.RunCommand(args)
-
-	w.Close()
-	os.Stdout = oldStdout
-	out := <-done
-	restore()
-	config.AppConfig = oldCfg
-
+	out := finish()
 	if runErr != nil {
 		t.Fatalf("RunCommand(%v): %v", args, runErr)
 	}
@@ -240,9 +263,10 @@ func TestSearch(t *testing.T) {
 }
 
 func TestSearchRequiresQuery(t *testing.T) {
-	oldCfg := config.AppConfig
-	defer func() { config.AppConfig = oldCfg }()
-	if err := commands.RunCommand([]string{"search"}); err == nil {
+	finish := withState(t, testConfig, nil)
+	err := commands.RunCommand([]string{"search"})
+	finish()
+	if err == nil {
 		t.Error("search without a query should fail argument validation")
 	}
 }
@@ -293,22 +317,15 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 }
 
 func TestMissingAPIKeyIsReported(t *testing.T) {
-	oldCfg := config.AppConfig
-	config.AppConfig = config.Config{} // no key
-	defer func() { config.AppConfig = oldCfg }()
-
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	err := commands.RunCommand([]string{"genres"}) // uses the real client factory
-	w.Close()
-	os.Stdout = oldStdout
-	out, _ := io.ReadAll(r)
+	// no key, and the real client factory
+	finish := withState(t, config.Config{}, nil)
+	err := commands.RunCommand([]string{"genres"})
+	out := finish()
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "TMDB_API_KEY is required") {
+	if !strings.Contains(out, "TMDB_API_KEY is required") {
 		t.Errorf("expected missing key error, got:\n%s", out)
 	}
 }
