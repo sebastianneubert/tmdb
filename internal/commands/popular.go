@@ -60,7 +60,7 @@ func runPopular(cmd *cobra.Command, args []string) error {
 
 	err = processor.Process(
 		func(page int) (*models.DiscoverResponse, error) {
-			return client.GetPopularMovies(page, finalRegion)
+			return client.GetPopularMovies(page, config.LanguageForRegion(finalRegion))
 		},
 		func(movie *models.Movie, providers []string, genres []string) error {
 			resultsFound++

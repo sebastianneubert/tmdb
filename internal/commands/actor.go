@@ -115,7 +115,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 	var genreList []models.Genre
 	var genreMap map[string]int
 
-	genreResp, err := client.GetGenres(finalRegion)
+	genreResp, err := client.GetGenres(config.LanguageForRegion(finalRegion))
 	if err == nil {
 		genreList = genreResp.Genres
 		genreMap = filters.BuildGenreMap(genreList)
@@ -123,12 +123,12 @@ func runActor(cmd *cobra.Command, args []string) error {
 
 	// If --list flag is set and no actor name provided, show popular actors
 	if actorList || actorName == "" {
-		return displayPopularActors(client, finalRegion)
+		return displayPopularActors(client, config.LanguageForRegion(finalRegion))
 	}
 
 	fmt.Printf("Searching for actor: %s\n\n", actorName)
 
-	actorResults, err := client.SearchActor(actorName, finalRegion)
+	actorResults, err := client.SearchActor(actorName, config.LanguageForRegion(finalRegion))
 	if err != nil {
 		return fmt.Errorf("searching: %w", err)
 	}
@@ -238,7 +238,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 	fmt.Printf("Found: %s (TMDb ID: %d)\n", display.TitleStyle.Render(actor.Name), actor.ID)
 	fmt.Printf("Fetching filmography...\n\n")
 
-	credits, err := client.GetActorCredits(actor.ID, finalRegion)
+	credits, err := client.GetActorCredits(actor.ID, config.LanguageForRegion(finalRegion))
 	if err != nil {
 		return fmt.Errorf("fetching filmography: %w", err)
 	}
@@ -292,7 +292,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 		}
 
 		// Get region-specific title (e.g., DE -> de-DE)
-		languageCode := strings.ToLower(finalRegion) + "-" + strings.ToUpper(finalRegion)
+		languageCode := config.LanguageForRegion(finalRegion)
 		regionalTitle, _ := client.GetRegionalTitle(movie.ID, languageCode)
 		if regionalTitle == "" {
 			regionalTitle = movie.Title

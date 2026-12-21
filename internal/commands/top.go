@@ -74,9 +74,9 @@ func runTop(cmd *cobra.Command, args []string) error {
 	err = processor.Process(
 		func(page int) (*models.DiscoverResponse, error) {
 			if topYear > 0 {
-				return client.GetTopRatedMoviesByYear(page, finalRegion, topYear, finalMinVotes)
+				return client.GetTopRatedMoviesByYear(page, config.LanguageForRegion(finalRegion), topYear, finalMinVotes)
 			}
-			return client.GetTopRatedMovies(page, finalRegion)
+			return client.GetTopRatedMovies(page, config.LanguageForRegion(finalRegion))
 		},
 		func(movie *models.Movie, providers []string, genres []string) error {
 			resultsFound++

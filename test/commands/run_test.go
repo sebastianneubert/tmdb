@@ -30,6 +30,8 @@ type fakeClient struct {
 	cast       []models.Movie // result of GetActorCredits
 	creditsFor []int          // actor IDs GetActorCredits was called with
 
+	langs map[string]string // language the last call of a method used, by method name
+
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
 
@@ -40,11 +42,19 @@ func (f *fakeClient) GetGenres(string) (*models.GenreListResponse, error) {
 	return &models.GenreListResponse{Genres: f.genres}, nil
 }
 
+func (f *fakeClient) seen(method, language string) {
+	if f.langs == nil {
+		f.langs = map[string]string{}
+	}
+	f.langs[method] = language
+}
+
 func (f *fakeClient) page(p int) *models.DiscoverResponse {
 	return &models.DiscoverResponse{Page: p, Results: f.movies, TotalPages: 1, TotalResults: len(f.movies)}
 }
 
-func (f *fakeClient) GetTopRatedMovies(p int, _ string) (*models.DiscoverResponse, error) {
+func (f *fakeClient) GetTopRatedMovies(p int, lang string) (*models.DiscoverResponse, error) {
+	f.seen("top", lang)
 	f.topCalls++
 	if f.err != nil {
 		return nil, f.err
@@ -52,7 +62,8 @@ func (f *fakeClient) GetTopRatedMovies(p int, _ string) (*models.DiscoverRespons
 	return f.page(p), nil
 }
 
-func (f *fakeClient) GetPopularMovies(p int, _ string) (*models.DiscoverResponse, error) {
+func (f *fakeClient) GetPopularMovies(p int, lang string) (*models.DiscoverResponse, error) {
+	f.seen("popular", lang)
 	return f.page(p), nil
 }
 
@@ -85,8 +96,11 @@ func (f *fakeClient) GetReleaseDates(id int) (*models.ReleaseDatesResponse, erro
 func (f *fakeClient) GetExternalIDs(id int) (models.ExternalIDs, error) {
 	return models.ExternalIDs{ID: id, ImdbID: "tt" + strings.Repeat("0", 3)}, nil
 }
-func (f *fakeClient) GetEnglishTitle(int) (string, error)          { return "", nil }
-func (f *fakeClient) GetRegionalTitle(int, string) (string, error) { return "", nil }
+func (f *fakeClient) GetEnglishTitle(int) (string, error) { return "", nil }
+func (f *fakeClient) GetRegionalTitle(_ int, lang string) (string, error) {
+	f.seen("title", lang)
+	return "", nil
+}
 
 func (f *fakeClient) GetWatchProviderList(string) (*models.ProviderListResponse, error) {
 	if f.err != nil {
@@ -408,10 +422,36 @@ func (f *fakeClient) GetPopularActors(string, int) (*models.ActorSearchResponse,
 	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
 }
 
-func (f *fakeClient) GetActorCredits(id int, _ string) (*models.ActorCreditsResponse, error) {
+func (f *fakeClient) GetActorCredits(id int, lang string) (*models.ActorCreditsResponse, error) {
+	f.seen("credits", lang)
 	f.creditsFor = append(f.creditsFor, id)
 	if f.err != nil {
 		return nil, f.err
 	}
 	return &models.ActorCreditsResponse{ID: id, Cast: f.cast}, nil
+}
+
+// The API gets a language like "de-DE", not the bare region code.
+func TestCommandsRequestTheLanguageOfTheRegion(t *testing.T) {
+	fake := &fakeClient{
+		movies:    []models.Movie{movie(1, "Film", 8.0, 5000)},
+		providers: map[int]models.RegionProviders{1: netflix()},
+		actors:    []models.Actor{{ID: 7, Name: "Solo Star"}},
+		cast:      []models.Movie{movie(1, "Film", 8.0, 5000)},
+	}
+
+	run(t, fake, "top", "--region", "BR")
+	run(t, fake, "popular", "--region", "BR")
+	run(t, fake, "actor", "Solo Star", "--region", "BR")
+
+	for method, want := range map[string]string{"top": "pt-BR", "popular": "pt-BR", "credits": "pt-BR", "title": "pt-BR"} {
+		if got := fake.langs[method]; got != want {
+			t.Errorf("%s asked for language %q, want %q", method, got, want)
+		}
+	}
+
+	run(t, fake, "top") // the default region DE
+	if got := fake.langs["top"]; got != "de-DE" {
+		t.Errorf("default language = %q, want de-DE", got)
+	}
 }
