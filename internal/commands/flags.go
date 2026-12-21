@@ -76,7 +76,7 @@ func (f *MovieCommandFlags) Register(cmd *cobra.Command, includeGenre bool) {
 	cmd.Flags().IntVar(&f.MinVotes, "min-votes", config.DefaultMinVotes, "Minimum votes")
 	cmd.Flags().IntVarP(&f.Timeout, "timeout", "T", config.DefaultTimeout, "Timeout in seconds")
 	if includeGenre {
-		cmd.Flags().StringVar(&f.Genre, "genre", "", "Filter by genre (name or ID)")
+		cmd.Flags().StringVar(&f.Genre, "genre", "", "Filter by genre (name in your language, English name or ID)")
 	}
 }
 

@@ -27,7 +27,7 @@ Examples:
 }
 
 func init() {
-	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "de-DE", "Language for genre names")
+	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names (default: the language of your region, e.g. de-DE for DE)")
 }
 
 func runGenres(cmd *cobra.Command, args []string) error {
@@ -40,7 +40,12 @@ func runGenres(cmd *cobra.Command, args []string) error {
 
 	fmt.Printf("🎭 Fetching movie genres...\n\n")
 
-	genreResp, err := client.GetGenres(genresLanguage)
+	language := genresLanguage
+	if language == "" {
+		language = config.LanguageForRegion(cfg.Region)
+	}
+
+	genreResp, err := client.GetGenres(language)
 	if err != nil {
 		return fmt.Errorf("fetching genres: %w", err)
 	}

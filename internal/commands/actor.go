@@ -51,7 +51,7 @@ func init() {
 	actorCmd.Flags().Float64Var(&actorMinRating, "min-rating", config.DefaultMinRating, "Minimum rating")
 	actorCmd.Flags().IntVar(&actorMinVotes, "min-votes", config.DefaultMinVotes, "Minimum votes")
 	actorCmd.Flags().IntVarP(&actorTimeout, "timeout", "T", config.DefaultTimeout, "Timeout in seconds")
-	actorCmd.Flags().StringVar(&actorGenre, "genre", "", "Filter by genre (name or ID)")
+	actorCmd.Flags().StringVar(&actorGenre, "genre", "", "Filter by genre (name in your language, English name or ID)")
 	actorCmd.Flags().BoolVar(&actorList, "list", false, "List actors instead of fetching filmography")
 	registerAgeFlags(actorCmd, &actorMaxAge, &actorIncludeUnrated)
 }
@@ -112,14 +112,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 	ageFilter := processor.NewAgeFilter(client, finalRegion, finalMaxAge, finalIncludeUnrated)
 
 	// Fetch genres for filtering
-	var genreList []models.Genre
-	var genreMap map[string]int
-
-	genreResp, err := client.GetGenres(config.LanguageForRegion(finalRegion))
-	if err == nil {
-		genreList = genreResp.Genres
-		genreMap = filters.BuildGenreMap(genreList)
-	}
+	genreList, genreMap := LoadGenres(client, config.LanguageForRegion(finalRegion), actorGenre != "")
 
 	// Without a name, show the popular actors
 	if actorName == "" {

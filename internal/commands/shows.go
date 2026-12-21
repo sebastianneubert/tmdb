@@ -43,7 +43,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 	for page := 1; page <= config.MaxPagesToSearch && resultsFound < config.MaxResultsToDisplay; page++ {
 		fmt.Printf("Fetching page %d...\n", page)
 
-		resp, err := client.GetTopRatedShows(page, "de-DE")
+		resp, err := client.GetTopRatedShows(page, config.LanguageForRegion(finalRegion))
 		if err != nil {
 			fmt.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
