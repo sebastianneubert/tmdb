@@ -17,6 +17,13 @@ var rootCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		cmd.Help()
 	},
+	// Execute() prints errors, so that cobra does not print them a second time.
+	SilenceErrors: true,
+	// Runs after the arguments were validated: from here on an error is not a usage
+	// problem, so the usage text is only shown for wrong arguments and flags.
+	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		cmd.SilenceUsage = true
+	},
 }
 
 func init() {
@@ -90,7 +97,7 @@ func Execute() {
 	bindCommandFlags(showsCmd)
 
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }

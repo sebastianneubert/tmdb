@@ -17,7 +17,7 @@ var popularCmd = &cobra.Command{
 	Use:   "popular",
 	Short: "Find popular movies available on your streaming providers.",
 	Long:  "Queries TMDb's Popular Movies list and checks streaming availability.",
-	Run:   runPopular,
+	RunE:  runPopular,
 }
 
 func init() {
@@ -25,7 +25,7 @@ func init() {
 	popularFlags.RegisterAge(popularCmd)
 }
 
-func runPopular(cmd *cobra.Command, args []string) {
+func runPopular(cmd *cobra.Command, args []string) error {
 	cfg := config.Get()
 
 	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, popularGenre := popularFlags.Resolve(cmd, cfg)
@@ -33,8 +33,7 @@ func runPopular(cmd *cobra.Command, args []string) {
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		return err
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
@@ -61,7 +60,7 @@ func runPopular(cmd *cobra.Command, args []string) {
 
 	err = processor.Process(
 		func(page int) (*models.DiscoverResponse, error) {
-			return client.GetPopularMovies(page, finalRegion)
+			return client.GetPopularMovies(page, config.LanguageForRegion(finalRegion))
 		},
 		func(movie *models.Movie, providers []string, genres []string) error {
 			resultsFound++
@@ -73,9 +72,10 @@ func runPopular(cmd *cobra.Command, args []string) {
 	)
 
 	if err != nil {
-		fmt.Printf("Error processing movies: %v\n", err)
-		return
+		return fmt.Errorf("processing movies: %w", err)
 	}
 
 	display.PrintSearchResultsSummary("popular movies", resultsFound)
+
+	return nil
 }

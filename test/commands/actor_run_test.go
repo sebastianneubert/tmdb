@@ -25,10 +25,32 @@ func TestActorWithoutNameListsPopularActors(t *testing.T) {
 	}
 }
 
-func TestActorListFlagWithNameStillListsPopular(t *testing.T) {
-	out := run(t, &fakeClient{actors: twoActors()}, "actor", "Famous", "--list")
+func TestActorListFlagWithNameListsMatchingActors(t *testing.T) {
+	fake := &fakeClient{actors: twoActors()}
+	out := run(t, fake, "actor", "Famous", "--list")
+
+	if strings.Contains(out, "Popular actors:") {
+		t.Errorf("a name was given, the popular actors must not be shown:\n%s", out)
+	}
+	if strings.Index(out, "Very Famous") < 0 || strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
+		t.Errorf("expected the matches sorted by popularity:\n%s", out)
+	}
+	if len(fake.creditsFor) != 0 {
+		t.Error("--list must not fetch a filmography")
+	}
+
+	// also for a single match
+	fake = &fakeClient{actors: []models.Actor{{ID: 7, Name: "Solo Star"}}}
+	out = run(t, fake, "actor", "Solo", "--list")
+	if !strings.Contains(out, "Solo Star") || len(fake.creditsFor) != 0 {
+		t.Errorf("--list with a single match should list it, not show the filmography:\n%s", out)
+	}
+}
+
+func TestActorListFlagWithoutNameListsPopularActors(t *testing.T) {
+	out := run(t, &fakeClient{actors: twoActors()}, "actor", "--list")
 	if !strings.Contains(out, "Popular actors:") {
-		t.Errorf("--list shows the popular actors:\n%s", out)
+		t.Errorf("expected the popular actors:\n%s", out)
 	}
 }
 
@@ -60,15 +82,17 @@ func TestActorInvalidIndex(t *testing.T) {
 	fake := &fakeClient{actors: twoActors()}
 
 	for _, idx := range []string{"0", "abc"} {
-		out := run(t, fake, "actor", "Famous", idx)
-		if !strings.Contains(out, "Invalid actor index: "+idx) {
-			t.Errorf("index %q: expected error:\n%s", idx, out)
+		if msg := runFails(t, fake, "actor", "Famous", idx); !strings.Contains(msg, "invalid actor index: "+idx) {
+			t.Errorf("index %q: unexpected error %q", idx, msg)
 		}
 	}
 
-	out := run(t, fake, "actor", "Famous", "5")
-	if !strings.Contains(out, "Found only 2 actors") || !strings.Contains(out, "use 1-2") {
-		t.Errorf("expected out-of-range message:\n%s", out)
+	out, err := runCmd(t, fake, "actor", "Famous", "5")
+	if err == nil || !strings.Contains(err.Error(), "Found only 2 actors") || !strings.Contains(err.Error(), "use 1-2") {
+		t.Errorf("expected out-of-range error, got %v", err)
+	}
+	if !strings.Contains(out, "Very Famous") {
+		t.Errorf("the choices should still be listed:\n%s", out)
 	}
 	if len(fake.creditsFor) != 0 {
 		t.Error("no filmography should be fetched for invalid indexes")

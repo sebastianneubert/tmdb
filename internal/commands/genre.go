@@ -23,33 +23,31 @@ Use genre IDs or names with --genre flag in other commands.
 Examples:
   tmdb genres
   tmdb genres --language en-US`,
-	Run: runGenres,
+	RunE: runGenres,
 }
 
 func init() {
 	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "de-DE", "Language for genre names")
 }
 
-func runGenres(cmd *cobra.Command, args []string) {
+func runGenres(cmd *cobra.Command, args []string) error {
 	cfg := config.Get()
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		return err
 	}
 
 	fmt.Printf("🎭 Fetching movie genres...\n\n")
 
 	genreResp, err := client.GetGenres(genresLanguage)
 	if err != nil {
-		fmt.Printf("Error fetching genres: %v\n", err)
-		return
+		return fmt.Errorf("fetching genres: %w", err)
 	}
 
 	if len(genreResp.Genres) == 0 {
 		fmt.Println("No genres found.")
-		return
+		return nil
 	}
 
 	// Sort genres by name
@@ -83,4 +81,6 @@ func runGenres(cmd *cobra.Command, args []string) {
 	fmt.Println("   tmdb top --genre Action")
 	fmt.Println("   tmdb search \"star\" --genre \"Science Fiction\"")
 	fmt.Println("   tmdb actor \"Tom Hanks\" --genre Drama")
+
+	return nil
 }
