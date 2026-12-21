@@ -28,7 +28,7 @@ Examples:
   tmdb providers
   tmdb providers --region AT
   tmdb providers --search disney`,
-	Run: runProviders,
+	RunE: runProviders,
 }
 
 func init() {
@@ -36,7 +36,7 @@ func init() {
 	providersCmd.Flags().StringVarP(&providersSearch, "search", "s", "", "Only show providers whose name contains this text")
 }
 
-func runProviders(cmd *cobra.Command, args []string) {
+func runProviders(cmd *cobra.Command, args []string) error {
 	cfg := config.Get()
 
 	region := cfg.Region
@@ -46,21 +46,19 @@ func runProviders(cmd *cobra.Command, args []string) {
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		return err
 	}
 
 	fmt.Printf("📺 Fetching streaming providers for %s...\n\n", region)
 
 	resp, err := client.GetWatchProviderList(region)
 	if err != nil {
-		fmt.Printf("Error fetching providers: %v\n", err)
-		return
+		return fmt.Errorf("fetching providers: %w", err)
 	}
 
 	if len(resp.Results) == 0 {
 		fmt.Println("No providers found.")
-		return
+		return nil
 	}
 
 	all := resp.Results
@@ -81,7 +79,7 @@ func runProviders(cmd *cobra.Command, args []string) {
 		}
 		if len(shown) == 0 {
 			fmt.Printf("No providers matching %q in %s.\n", providersSearch, region)
-			return
+			return nil
 		}
 	}
 
@@ -125,6 +123,8 @@ func runProviders(cmd *cobra.Command, args []string) {
 		}
 		fmt.Println("   Use the names from the list above, e.g. tmdb top --providers \"Netflix,Disney Plus\"")
 	}
+
+	return nil
 }
 
 // matchesProvider reuses the matching logic of the search commands for a single provider name.

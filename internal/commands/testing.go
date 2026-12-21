@@ -10,7 +10,8 @@ func SetClientFactory(f func(apiKey string, timeout int) (Client, error)) (resto
 	return func() { newClient = old }
 }
 
-// RunCommand runs a single command (e.g. "top", "--min-rating", "8") the way the CLI would,
+// RunCommand runs a single command (e.g. "top", "--min-rating", "8") the way the CLI would
+// and returns the error the CLI would print,
 // but without loading config files: the caller controls config.AppConfig. Flags are reset
 // to their defaults first, because the commands keep their flag values in package variables.
 // It is meant for tests.
@@ -30,6 +31,9 @@ func RunCommand(args []string) error {
 		if err := cmd.Args(cmd, cmd.Flags().Args()); err != nil {
 			return err
 		}
+	}
+	if cmd.RunE != nil {
+		return cmd.RunE(cmd, cmd.Flags().Args())
 	}
 	cmd.Run(cmd, cmd.Flags().Args())
 	return nil

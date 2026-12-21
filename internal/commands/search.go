@@ -27,7 +27,7 @@ Examples:
   tmdb search "star wars" --min-rating 7.0
   tmdb search "matrix" --region US --providers Netflix,Amazon --genre Action`,
 	Args: cobra.MinimumNArgs(1),
-	Run:  runSearch,
+	RunE: runSearch,
 }
 
 func init() {
@@ -36,7 +36,7 @@ func init() {
 	searchCmd.Flags().IntVar(&searchMaxResults, "max", 20, "Maximum results to display")
 }
 
-func runSearch(cmd *cobra.Command, args []string) {
+func runSearch(cmd *cobra.Command, args []string) error {
 	cfg := config.Get()
 	query := strings.Join(args, " ")
 
@@ -45,8 +45,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		return err
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
@@ -60,13 +59,12 @@ func runSearch(cmd *cobra.Command, args []string) {
 
 	searchResp, err := client.SearchMovie(query, "de-DE", finalRegion)
 	if err != nil {
-		fmt.Printf("Error searching: %v\n", err)
-		return
+		return fmt.Errorf("searching: %w", err)
 	}
 
 	if len(searchResp.Results) == 0 {
 		fmt.Printf("No movies found for \"%s\"\n", query)
-		return
+		return nil
 	}
 
 	fmt.Printf("Found %d movies, filtering...\n\n", len(searchResp.Results))
@@ -125,4 +123,6 @@ func runSearch(cmd *cobra.Command, args []string) {
 	} else {
 		display.PrintSearchCompleteMessage(resultsFound, len(searchResp.Results))
 	}
+
+	return nil
 }

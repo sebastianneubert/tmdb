@@ -29,9 +29,14 @@ type fakeClient struct {
 	actors     []models.Actor // result of SearchActor and GetPopularActors
 	cast       []models.Movie // result of GetActorCredits
 	creditsFor []int          // actor IDs GetActorCredits was called with
+
+	err error // returned by the list/search/credits calls to simulate an API failure
 }
 
 func (f *fakeClient) GetGenres(string) (*models.GenreListResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &models.GenreListResponse{Genres: f.genres}, nil
 }
 
@@ -41,6 +46,9 @@ func (f *fakeClient) page(p int) *models.DiscoverResponse {
 
 func (f *fakeClient) GetTopRatedMovies(p int, _ string) (*models.DiscoverResponse, error) {
 	f.topCalls++
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.page(p), nil
 }
 
@@ -49,6 +57,9 @@ func (f *fakeClient) GetPopularMovies(p int, _ string) (*models.DiscoverResponse
 }
 
 func (f *fakeClient) SearchMovie(string, string, string) (*models.DiscoverResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.page(1), nil
 }
 
@@ -78,6 +89,9 @@ func (f *fakeClient) GetEnglishTitle(int) (string, error)          { return "", 
 func (f *fakeClient) GetRegionalTitle(int, string) (string, error) { return "", nil }
 
 func (f *fakeClient) GetWatchProviderList(string) (*models.ProviderListResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &models.ProviderListResponse{Results: f.provList}, nil
 }
 
@@ -145,16 +159,33 @@ var testConfig = config.Config{
 	MinRating: 7.5, MinVotes: 1000, Timeout: 5,
 }
 
-// run executes a command with the fake client and returns everything it printed to stdout.
-func run(t *testing.T, fake *fakeClient, args ...string) string {
+// runCmd executes a command with the fake client. It returns everything the command printed
+// to stdout and the error that the CLI would report (and exit with code 1 for).
+func runCmd(t *testing.T, fake *fakeClient, args ...string) (string, error) {
 	t.Helper()
 	finish := withState(t, testConfig, func(string, int) (commands.Client, error) { return fake, nil })
-	runErr := commands.RunCommand(args)
-	out := finish()
-	if runErr != nil {
-		t.Fatalf("RunCommand(%v): %v", args, runErr)
+	err := commands.RunCommand(args)
+	return finish(), err
+}
+
+// run is runCmd for commands that are expected to succeed.
+func run(t *testing.T, fake *fakeClient, args ...string) string {
+	t.Helper()
+	out, err := runCmd(t, fake, args...)
+	if err != nil {
+		t.Fatalf("RunCommand(%v): %v", args, err)
 	}
 	return out
+}
+
+// runFails is runCmd for commands that are expected to fail. It returns the error text.
+func runFails(t *testing.T, fake *fakeClient, args ...string) string {
+	t.Helper()
+	_, err := runCmd(t, fake, args...)
+	if err == nil {
+		t.Fatalf("RunCommand(%v): expected an error, got none", args)
+	}
+	return err.Error()
 }
 
 func movie(id int, title string, rating float64, votes int) models.Movie {
@@ -229,9 +260,45 @@ func TestTopAgeFilter(t *testing.T) {
 }
 
 func TestTopRejectsInvalidYear(t *testing.T) {
-	out := run(t, &fakeClient{}, "top", "--year", "1500")
-	if !strings.Contains(out, "invalid year 1500") {
-		t.Errorf("expected invalid year message:\n%s", out)
+	if msg := runFails(t, &fakeClient{}, "top", "--year", "1500"); !strings.Contains(msg, "invalid year 1500") {
+		t.Errorf("expected invalid year error, got %q", msg)
+	}
+}
+
+// Commands report failures as errors, so the CLI exits with a non-zero code.
+func TestAPIFailuresAreReturnedAsErrors(t *testing.T) {
+	boom := errors.New("API returned status 401")
+	cases := map[string][]string{
+		"genres":         {"genres"},
+		"providers":      {"providers"},
+		"search":         {"search", "star"},
+		"actor search":   {"actor", "Someone"},
+		"popular actors": {"actor"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			msg := runFails(t, &fakeClient{err: boom}, args...)
+			if !strings.Contains(msg, "401") {
+				t.Errorf("error should carry the API error, got %q", msg)
+			}
+		})
+	}
+}
+
+func TestFailedPagesInTopAreWarningsNotErrors(t *testing.T) {
+	// the fetch of a page fails: the processor warns and carries on, so the command still succeeds
+	out := run(t, &fakeClient{err: errors.New("boom")}, "top")
+	if !strings.Contains(out, "Failed to fetch page") {
+		t.Errorf("expected a warning:\n%s", out)
+	}
+}
+
+func TestSuccessfulCommandsReturnNoError(t *testing.T) {
+	// "nothing found" is a result, not a failure
+	for _, args := range [][]string{{"search", "nothing"}, {"actor", "Nobody"}, {"top"}} {
+		if _, err := runCmd(t, &fakeClient{}, args...); err != nil {
+			t.Errorf("%v: unexpected error %v", args, err)
+		}
 	}
 }
 
@@ -320,25 +387,31 @@ func TestMissingAPIKeyIsReported(t *testing.T) {
 	// no key, and the real client factory
 	finish := withState(t, config.Config{}, nil)
 	err := commands.RunCommand([]string{"genres"})
-	out := finish()
+	finish()
 
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "TMDB_API_KEY is required") {
-		t.Errorf("expected missing key error, got:\n%s", out)
+	if err == nil || !strings.Contains(err.Error(), "TMDB_API_KEY is required") {
+		t.Errorf("expected missing key error, got %v", err)
 	}
 }
 
 func (f *fakeClient) SearchActor(string, string) (*models.ActorSearchResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
 }
 
 func (f *fakeClient) GetPopularActors(string, int) (*models.ActorSearchResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
 }
 
 func (f *fakeClient) GetActorCredits(id int, _ string) (*models.ActorCreditsResponse, error) {
 	f.creditsFor = append(f.creditsFor, id)
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &models.ActorCreditsResponse{ID: id, Cast: f.cast}, nil
 }

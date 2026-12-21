@@ -60,15 +60,17 @@ func TestActorInvalidIndex(t *testing.T) {
 	fake := &fakeClient{actors: twoActors()}
 
 	for _, idx := range []string{"0", "abc"} {
-		out := run(t, fake, "actor", "Famous", idx)
-		if !strings.Contains(out, "Invalid actor index: "+idx) {
-			t.Errorf("index %q: expected error:\n%s", idx, out)
+		if msg := runFails(t, fake, "actor", "Famous", idx); !strings.Contains(msg, "invalid actor index: "+idx) {
+			t.Errorf("index %q: unexpected error %q", idx, msg)
 		}
 	}
 
-	out := run(t, fake, "actor", "Famous", "5")
-	if !strings.Contains(out, "Found only 2 actors") || !strings.Contains(out, "use 1-2") {
-		t.Errorf("expected out-of-range message:\n%s", out)
+	out, err := runCmd(t, fake, "actor", "Famous", "5")
+	if err == nil || !strings.Contains(err.Error(), "Found only 2 actors") || !strings.Contains(err.Error(), "use 1-2") {
+		t.Errorf("expected out-of-range error, got %v", err)
+	}
+	if !strings.Contains(out, "Very Famous") {
+		t.Errorf("the choices should still be listed:\n%s", out)
 	}
 	if len(fake.creditsFor) != 0 {
 		t.Error("no filmography should be fetched for invalid indexes")

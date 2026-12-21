@@ -16,22 +16,21 @@ var showsCmd = &cobra.Command{
 	Use:   "shows",
 	Short: "Find top-rated TV shows available on your streaming providers.",
 	Long:  "Queries TMDb's Top Rated TV Shows list and checks streaming availability.",
-	Run:   runShows,
+	RunE:  runShows,
 }
 
 func init() {
 	showsFlags.Register(showsCmd, false) // Shows command doesn't have genre filter yet
 }
 
-func runShows(cmd *cobra.Command, args []string) {
+func runShows(cmd *cobra.Command, args []string) error {
 	cfg := config.Get()
 
 	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, _ := showsFlags.Resolve(cmd, cfg)
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		return err
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
@@ -102,4 +101,6 @@ func runShows(cmd *cobra.Command, args []string) {
 	} else {
 		fmt.Printf("Displayed %d top-rated TV shows.\n", resultsFound)
 	}
+
+	return nil
 }

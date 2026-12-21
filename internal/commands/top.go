@@ -21,7 +21,7 @@ var topCmd = &cobra.Command{
 	Use:   "top",
 	Short: "Find top-rated movies available on your streaming providers.",
 	Long:  "Queries TMDb's Top Rated Movies list and checks streaming availability.",
-	Run:   runTop,
+	RunE:  runTop,
 }
 
 func init() {
@@ -30,12 +30,11 @@ func init() {
 	topCmd.Flags().IntVarP(&topYear, "year", "y", 0, "Only movies released in this year (e.g. 2024)")
 }
 
-func runTop(cmd *cobra.Command, args []string) {
+func runTop(cmd *cobra.Command, args []string) error {
 	cfg := config.Get()
 
 	if topYear != 0 && (topYear < 1888 || topYear > time.Now().Year()+1) {
-		fmt.Printf("Error: invalid year %d\n", topYear)
-		return
+		return fmt.Errorf("invalid year %d", topYear)
 	}
 
 	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, topGenre := topFlags.Resolve(cmd, cfg)
@@ -43,8 +42,7 @@ func runTop(cmd *cobra.Command, args []string) {
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		return err
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
@@ -90,9 +88,10 @@ func runTop(cmd *cobra.Command, args []string) {
 	)
 
 	if err != nil {
-		fmt.Printf("Error processing movies: %v\n", err)
-		return
+		return fmt.Errorf("processing movies: %w", err)
 	}
 
 	display.PrintSearchResultsSummary("top-rated movies", resultsFound)
+
+	return nil
 }
