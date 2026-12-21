@@ -112,14 +112,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 	ageFilter := processor.NewAgeFilter(client, finalRegion, finalMaxAge, finalIncludeUnrated)
 
 	// Fetch genres for filtering
-	var genreList []models.Genre
-	var genreMap map[string]int
-
-	genreResp, err := client.GetGenres(config.LanguageForRegion(finalRegion))
-	if err == nil {
-		genreList = genreResp.Genres
-		genreMap = filters.BuildGenreMap(genreList)
-	}
+	genreList, genreMap := LoadGenres(client, config.LanguageForRegion(finalRegion))
 
 	// Without a name, show the popular actors
 	if actorName == "" {

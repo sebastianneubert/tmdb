@@ -19,12 +19,15 @@ type fakeClient struct {
 	commands.Client
 
 	genres    []models.Genre
+	genresEN  []models.Genre // returned for en-US; falls back to genres if nil
 	movies    []models.Movie
 	providers map[int]models.RegionProviders // movie ID -> providers (missing = API error)
 	releases  map[int]string                 // movie ID -> certification in DE
 	shows     []models.Show
 	provList  []models.ProviderInfo
 	topCalls  int
+
+	genreCalls []string // languages of all GetGenres calls
 
 	actors     []models.Actor // result of SearchActor and GetPopularActors
 	cast       []models.Movie // result of GetActorCredits
@@ -35,9 +38,14 @@ type fakeClient struct {
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
 
-func (f *fakeClient) GetGenres(string) (*models.GenreListResponse, error) {
+func (f *fakeClient) GetGenres(lang string) (*models.GenreListResponse, error) {
+	f.seen("genres", lang)
+	f.genreCalls = append(f.genreCalls, lang)
 	if f.err != nil {
 		return nil, f.err
+	}
+	if lang == "en-US" && f.genresEN != nil {
+		return &models.GenreListResponse{Genres: f.genresEN}, nil
 	}
 	return &models.GenreListResponse{Genres: f.genres}, nil
 }
@@ -67,7 +75,8 @@ func (f *fakeClient) GetPopularMovies(p int, lang string) (*models.DiscoverRespo
 	return f.page(p), nil
 }
 
-func (f *fakeClient) SearchMovie(string, string, string) (*models.DiscoverResponse, error) {
+func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.DiscoverResponse, error) {
+	f.seen("search", lang)
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -109,7 +118,8 @@ func (f *fakeClient) GetWatchProviderList(string) (*models.ProviderListResponse,
 	return &models.ProviderListResponse{Results: f.provList}, nil
 }
 
-func (f *fakeClient) GetTopRatedShows(p int, _ string) (*models.ShowDiscoverResponse, error) {
+func (f *fakeClient) GetTopRatedShows(p int, lang string) (*models.ShowDiscoverResponse, error) {
+	f.seen("shows", lang)
 	return &models.ShowDiscoverResponse{Page: p, Results: f.shows, TotalPages: 1}, nil
 }
 func (f *fakeClient) GetShowWatchProviders(id int, _ string) (models.RegionProviders, error) {

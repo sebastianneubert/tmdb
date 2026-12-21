@@ -67,6 +67,7 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 ./tmdb top --year 2020 --genre comedy
 
 # list available genres in your language/region
+# --genre accepts these names, the English names (comedy, crime, ...) and the genre ID
 ./tmdb genres
 
 # list available streaming providers in your language/region
