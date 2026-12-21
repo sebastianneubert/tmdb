@@ -121,8 +121,8 @@ func runActor(cmd *cobra.Command, args []string) error {
 		genreMap = filters.BuildGenreMap(genreList)
 	}
 
-	// If --list flag is set and no actor name provided, show popular actors
-	if actorList || actorName == "" {
+	// Without a name, show the popular actors
+	if actorName == "" {
 		return displayPopularActors(client, config.LanguageForRegion(finalRegion))
 	}
 
@@ -154,8 +154,8 @@ func runActor(cmd *cobra.Command, args []string) error {
 		return displayActorFilmography(client, actor, finalRegion, finalProviders, finalMinRating, finalMinVotes, desiredProviders, actorGenre, genreList, genreMap, ageFilter)
 	}
 
-	// If multiple results and --list flag is set, show the list
-	if len(actorResults.Results) > 1 && actorList {
+	// With --list, show the matching actors instead of a filmography
+	if actorList {
 		displayActorMatches(actorResults.Results)
 		return nil
 	}

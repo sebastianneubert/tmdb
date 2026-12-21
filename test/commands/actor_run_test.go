@@ -25,10 +25,32 @@ func TestActorWithoutNameListsPopularActors(t *testing.T) {
 	}
 }
 
-func TestActorListFlagWithNameStillListsPopular(t *testing.T) {
-	out := run(t, &fakeClient{actors: twoActors()}, "actor", "Famous", "--list")
+func TestActorListFlagWithNameListsMatchingActors(t *testing.T) {
+	fake := &fakeClient{actors: twoActors()}
+	out := run(t, fake, "actor", "Famous", "--list")
+
+	if strings.Contains(out, "Popular actors:") {
+		t.Errorf("a name was given, the popular actors must not be shown:\n%s", out)
+	}
+	if strings.Index(out, "Very Famous") < 0 || strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
+		t.Errorf("expected the matches sorted by popularity:\n%s", out)
+	}
+	if len(fake.creditsFor) != 0 {
+		t.Error("--list must not fetch a filmography")
+	}
+
+	// also for a single match
+	fake = &fakeClient{actors: []models.Actor{{ID: 7, Name: "Solo Star"}}}
+	out = run(t, fake, "actor", "Solo", "--list")
+	if !strings.Contains(out, "Solo Star") || len(fake.creditsFor) != 0 {
+		t.Errorf("--list with a single match should list it, not show the filmography:\n%s", out)
+	}
+}
+
+func TestActorListFlagWithoutNameListsPopularActors(t *testing.T) {
+	out := run(t, &fakeClient{actors: twoActors()}, "actor", "--list")
 	if !strings.Contains(out, "Popular actors:") {
-		t.Errorf("--list shows the popular actors:\n%s", out)
+		t.Errorf("expected the popular actors:\n%s", out)
 	}
 }
 
