@@ -49,16 +49,32 @@ func TestGenreFlagForActorAcceptsEnglishNames(t *testing.T) {
 	}
 }
 
-func TestGenreListIsRequestedInTheRegionLanguageAndInEnglish(t *testing.T) {
+func TestGenreListIsRequestedInTheRegionLanguage(t *testing.T) {
+	// without a genre filter one request is enough: the English names are not needed
+	for _, cmd := range []string{"top", "popular", "search", "actor"} {
+		fake := genreFixture()
+		fake.actors = []models.Actor{{ID: 7, Name: "Solo Star"}}
+		args := []string{cmd, "--region", "BR"}
+		if cmd == "search" || cmd == "actor" {
+			args = []string{cmd, "Solo", "--region", "BR"}
+		}
+		run(t, fake, args...)
+		if got := strings.Join(fake.genreCalls, ","); got != "pt-BR" {
+			t.Errorf("%s: genre requests = %q, want only pt-BR", cmd, got)
+		}
+	}
+}
+
+func TestEnglishGenreNamesAreOnlyRequestedForTheGenreFilter(t *testing.T) {
 	fake := genreFixture()
-	run(t, fake, "top", "--region", "BR")
+	run(t, fake, "top", "--region", "BR", "--genre", "Crime")
 	if got := strings.Join(fake.genreCalls, ","); got != "pt-BR,en-US" {
 		t.Errorf("genre requests = %q, want the region language first, then English", got)
 	}
 
 	// English needs no second request
 	fake = genreFixture()
-	run(t, fake, "top", "--region", "US")
+	run(t, fake, "top", "--region", "US", "--genre", "Crime")
 	if got := strings.Join(fake.genreCalls, ","); got != "en-US" {
 		t.Errorf("genre requests = %q, want a single en-US request", got)
 	}
