@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
+	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -97,6 +98,7 @@ func Execute() {
 	bindCommandFlags(showsCmd)
 
 	if err := rootCmd.Execute(); err != nil {
+		display.ClearStatus()
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

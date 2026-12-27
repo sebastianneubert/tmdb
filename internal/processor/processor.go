@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
+	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
@@ -56,7 +57,7 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 	resultsFound := 0
 
 	for page := 1; page <= config.MaxPagesToSearch && resultsFound < config.MaxResultsToDisplay; page++ {
-		fmt.Printf("Fetching page %d...\n", page)
+		display.Status("Fetching page %d…", page)
 
 		resp, err := apiCall(page)
 		if err != nil {
@@ -64,7 +65,7 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 				// Nothing was loaded: most likely a wrong API key or no connection.
 				return fmt.Errorf("fetching page 1: %w", err)
 			}
-			fmt.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
+			display.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
 		}
 
@@ -123,7 +124,7 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 	}
 
 	if summary := mp.config.AgeFilter.Summary(); summary != "" {
-		fmt.Println(summary)
+		display.Println(summary)
 	}
 
 	return nil

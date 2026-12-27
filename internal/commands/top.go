@@ -55,8 +55,17 @@ func runTop(cmd *cobra.Command, args []string) error {
 	if topYear > 0 {
 		title = fmt.Sprintf("Top Rated Movies of %d", topYear)
 	}
-	display.PrintSearchStartMessage(title, finalMinRating, finalMinVotes, finalProviders, finalRegion)
-	printAgeFilterNotice(maxAge, includeUnrated, finalRegion)
+	display.PrintHeader(display.SearchInfo{
+		Icon:           "🏆",
+		Title:          title,
+		MinRating:      finalMinRating,
+		MinVotes:       finalMinVotes,
+		Region:         finalRegion,
+		Providers:      finalProviders,
+		Genre:          topGenre,
+		MaxAge:         maxAge,
+		IncludeUnrated: includeUnrated,
+	})
 
 	ageFilter := processor.NewAgeFilter(client, finalRegion, maxAge, includeUnrated)
 
@@ -94,7 +103,7 @@ func runTop(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("processing movies: %w", err)
 	}
 
-	display.PrintSearchResultsSummary("top-rated movies", resultsFound)
+	display.PrintResult(resultsFound, 0, "movies")
 
 	return nil
 }

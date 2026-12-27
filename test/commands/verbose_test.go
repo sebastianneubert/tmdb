@@ -54,7 +54,7 @@ func TestHiddenMoviesAreSummarizedWithoutVerbose(t *testing.T) {
 		fake := hiddenFake()
 		out := run(t, fake, args...)
 
-		for _, want := range []string{"Filtered out 3:", "2  too few votes (min. 1000)", "1  not on your providers", "Add -v"} {
+		for _, want := range []string{"✓ 1 match in 4 movies", "3 filtered out: 2 too few votes · 1 not on your providers", "Add -v"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%v: expected %q:\n%s", args, want, out)
 			}
@@ -99,7 +99,7 @@ func TestVerboseWithoutHiddenMovies(t *testing.T) {
 		movies:    []models.Movie{movie(1, "Shown", 8.0, 5000)},
 		providers: map[int]models.RegionProviders{1: netflix()},
 	}
-	if out := run(t, fake, "search", "x", "-v"); strings.Contains(out, "Filtered out") {
+	if out := run(t, fake, "search", "x", "-v"); strings.Contains(out, "filtered out") {
 		t.Errorf("nothing was filtered out:\n%s", out)
 	}
 }
@@ -130,7 +130,7 @@ func TestVerboseAgeReasons(t *testing.T) {
 	}
 	out := run(t, fake, "search", "x", "--max-age", "12", "-v")
 
-	if !strings.Contains(out, "1  age rating too high (max. 12)") || !strings.Contains(out, "--include-unrated") {
+	if !strings.Contains(out, "1 age rating too high") || !strings.Contains(out, "--include-unrated") {
 		t.Errorf("expected the age reasons in the summary:\n%s", out)
 	}
 	for title, want := range map[string]string{
@@ -151,7 +151,7 @@ func TestVerboseGenreReason(t *testing.T) {
 		providers: map[int]models.RegionProviders{1: netflix()},
 	}
 	out := run(t, fake, "search", "x", "--genre", "Action", "-v")
-	if !strings.Contains(out, "1  other genre than Action") || !strings.Contains(line(t, out, "Drama Film"), "✗ other genre") {
+	if !strings.Contains(out, "1 other genre") || !strings.Contains(line(t, out, "Drama Film"), "✗ other genre") {
 		t.Errorf("expected the genre reason:\n%s", out)
 	}
 }

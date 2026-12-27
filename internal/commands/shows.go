@@ -2,7 +2,6 @@ package commands
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
@@ -35,20 +34,25 @@ func runShows(cmd *cobra.Command, args []string) error {
 
 	desiredProviders := filters.ParseProviders(finalProviders)
 
-	fmt.Printf("Searching TMDb's Top Rated TV Shows...\n")
-	fmt.Printf("Criteria: Min Rating: %.1f | Min Votes: %d\n", finalMinRating, finalMinVotes)
-	fmt.Printf("Filtering for [%s] in region [%s]\n\n", finalProviders, strings.ToUpper(finalRegion))
+	display.PrintHeader(display.SearchInfo{
+		Icon:      "📺",
+		Title:     "Top Rated TV Shows",
+		MinRating: finalMinRating,
+		MinVotes:  finalMinVotes,
+		Region:    finalRegion,
+		Providers: finalProviders,
+	})
 
 	resultsFound := 0
 	for page := 1; page <= config.MaxPagesToSearch && resultsFound < config.MaxResultsToDisplay; page++ {
-		fmt.Printf("Fetching page %d...\n", page)
+		display.Status("Fetching page %d…", page)
 
 		resp, err := client.GetTopRatedShows(page, config.LanguageForRegion(finalRegion))
 		if err != nil {
 			if page == 1 {
 				return fmt.Errorf("fetching page 1: %w", err)
 			}
-			fmt.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
+			display.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
 		}
 
@@ -98,12 +102,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	display.DisplaySeparator()
-	if resultsFound == 0 {
-		fmt.Println("No TV shows found matching criteria.")
-	} else {
-		fmt.Printf("Displayed %d top-rated TV shows.\n", resultsFound)
-	}
+	display.PrintResult(resultsFound, 0, "shows")
 
 	return nil
 }

@@ -101,7 +101,7 @@ func TestActorInvalidIndex(t *testing.T) {
 
 func TestActorNoMatch(t *testing.T) {
 	out := run(t, &fakeClient{}, "actor", "Nobody")
-	if !strings.Contains(out, "No actors found matching 'Nobody'") {
+	if !strings.Contains(out, "No actors found matching \"Nobody\"") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
 }
@@ -130,7 +130,7 @@ func TestActorFilmographyFiltersMovies(t *testing.T) {
 			t.Errorf("%q should be filtered out:\n%s", hidden, out)
 		}
 	}
-	if !strings.Contains(out, "Found 1 movies starring Solo Star") {
+	if !strings.Contains(out, "✓ 1 match in 4 movies") {
 		t.Errorf("expected summary:\n%s", out)
 	}
 	if !reflect.DeepEqual(fake.creditsFor, []int{7}) {
@@ -147,10 +147,10 @@ func TestActorFilmographyNothingMatches(t *testing.T) {
 		},
 	}
 	out := run(t, fake, "actor", "Solo Star")
-	if !strings.Contains(out, "No movies found for Solo Star") {
+	if !strings.Contains(out, "✗ No matches in 2 movies") {
 		t.Errorf("expected no-results message:\n%s", out)
 	}
-	for _, want := range []string{"Filtered out 2:", "1  rating too low (min. 7.5)", "1  not on your providers"} {
+	for _, want := range []string{"2 filtered out: 1 rating too low · 1 not on your providers"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected %q:\n%s", want, out)
 		}

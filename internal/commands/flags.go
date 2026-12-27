@@ -49,19 +49,6 @@ func resolveAgeFlags(cmd *cobra.Command, cfg config.Config, maxAgeFlag int, incl
 	return
 }
 
-// printAgeFilterNotice tells the user that the age filter is active.
-func printAgeFilterNotice(maxAge int, includeUnrated bool, region string) {
-	if maxAge <= 0 {
-		return
-	}
-
-	notice := fmt.Sprintf("Age filter: max. %d (age ratings of region %s)", maxAge, strings.ToUpper(region))
-	if includeUnrated {
-		notice += ", unrated movies included"
-	}
-	fmt.Printf("%s\n\n", notice)
-}
-
 // RegisterAge registers the age filter flags (--max-age, --include-unrated).
 // Call it for movie commands that apply the age filter.
 func (f *MovieCommandFlags) RegisterAge(cmd *cobra.Command) {

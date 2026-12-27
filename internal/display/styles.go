@@ -3,10 +3,21 @@ package display
 import "charm.land/lipgloss/v2"
 
 var (
-	TitleStyle = lipgloss.NewStyle().
+	// HeadingStyle has no color on purpose, so that it is readable on every background.
+	HeadingStyle = lipgloss.NewStyle().Bold(true).Inline(true)
+
+	MutedStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#888888")).
+			Inline(true)
+
+	SuccessStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#5FAF5F")).
 			Bold(true).
-			Foreground(lipgloss.Color("#FAFAFA")).
-			Padding(0, 1).
+			Inline(true)
+
+	FailureStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#FF8C42")).
+			Bold(true).
 			Inline(true)
 
 	OriginalTitleStyle = lipgloss.NewStyle().

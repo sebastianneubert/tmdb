@@ -54,6 +54,11 @@ type movieFilter struct {
 	hidden []*hiddenMovie
 }
 
+// checked returns the number of movies that went through the filter, given how many passed.
+func (f *movieFilter) checked(passed int) int {
+	return passed + len(f.hidden)
+}
+
 // allows reports whether the movie passes all filters and on which of the desired providers
 // it is available. The filters that need an API request only run if all others passed.
 func (f *movieFilter) allows(movie *models.Movie) (providers []string, ok bool) {
@@ -137,14 +142,17 @@ func (f *movieFilter) printHidden(verbose bool) {
 	summary := make([]display.HiddenCount, 0, len(counts))
 	for reason := tooFewVotes; reason <= noAgeRating; reason++ {
 		if n := counts[reason]; n > 0 {
-			summary = append(summary, display.HiddenCount{Count: n, Reason: f.summaryText(reason)})
+			summary = append(summary, display.HiddenCount{Count: n, Reason: reason.String()})
 		}
 	}
 	sort.SliceStable(summary, func(i, j int) bool { return summary[i].Count > summary[j].Count })
 	display.PrintHiddenSummary(len(f.hidden), summary)
+	if counts[noAgeRating] > 0 {
+		display.PrintHint("Add --include-unrated to show movies without age rating.")
+	}
 
 	if !verbose {
-		fmt.Println("Add -v to list them.")
+		display.PrintHint("Add -v to list them.")
 		return
 	}
 
@@ -156,6 +164,7 @@ func (f *movieFilter) printHidden(verbose bool) {
 
 	rows := make([]display.HiddenMovie, len(listed))
 	for i, h := range listed {
+		display.Status("Checking filtered out movies %d/%d…", i+1, len(listed))
 		f.explain(h)
 		nowhere := len(h.providers.Flatrate)+len(h.providers.Rent)+len(h.providers.Buy) == 0
 		var reasons []string
@@ -163,7 +172,11 @@ func (f *movieFilter) printHidden(verbose bool) {
 			if reason == notOnProviders && nowhere && len(h.reasons) > 1 {
 				continue // the row already ends with "not available in ..."
 			}
-			reasons = append(reasons, f.rowText(reason, h.movie.ID))
+			text := reason.String()
+			if reason == ageTooHigh {
+				text = "age rating " + f.age.AgeLabel(h.movie.ID)
+			}
+			reasons = append(reasons, text)
 		}
 		rows[i] = display.HiddenMovie{
 			Title:   strings.TrimSpace(h.movie.GetTitle() + " " + h.movie.GetYear()),
@@ -176,29 +189,9 @@ func (f *movieFilter) printHidden(verbose bool) {
 	display.PrintHiddenMovies(rows, len(f.hidden)-len(rows))
 }
 
-// summaryText describes a reason in the summary, including the limit that applied.
-func (f *movieFilter) summaryText(reason hideReason) string {
-	switch reason {
-	case tooFewVotes:
-		return fmt.Sprintf("too few votes (min. %d)", f.minVotes)
-	case ratingTooLow:
-		return fmt.Sprintf("rating too low (min. %.1f)", f.minRating)
-	case otherGenre:
-		return fmt.Sprintf("other genre than %s", f.genre)
-	case notOnProviders:
-		return "not on your providers"
-	case availabilityUnknown:
-		return "availability unknown (request failed)"
-	case ageTooHigh:
-		return fmt.Sprintf("age rating too high (max. %d)", f.age.MaxAge)
-	default:
-		return "no age rating (use --include-unrated to show them)"
-	}
-}
-
-// rowText describes a reason in the row of a single movie.
-func (f *movieFilter) rowText(reason hideReason, movieID int) string {
-	switch reason {
+// String describes the reason. The limits are not repeated, they are part of the header.
+func (r hideReason) String() string {
+	switch r {
 	case tooFewVotes:
 		return "too few votes"
 	case ratingTooLow:
@@ -208,9 +201,9 @@ func (f *movieFilter) rowText(reason hideReason, movieID int) string {
 	case notOnProviders:
 		return "not on your providers"
 	case availabilityUnknown:
-		return "availability unknown"
+		return "availability unknown (request failed)"
 	case ageTooHigh:
-		return "age rating " + f.age.AgeLabel(movieID)
+		return "age rating too high"
 	default:
 		return "no age rating"
 	}

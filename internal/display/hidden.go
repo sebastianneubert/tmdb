@@ -27,10 +27,11 @@ type HiddenMovie struct {
 
 // PrintHiddenSummary prints how many movies were filtered out for which reason.
 func PrintHiddenSummary(total int, counts []HiddenCount) {
-	fmt.Printf("\nFiltered out %d:\n", total)
-	for _, c := range counts {
-		fmt.Printf("  %3d  %s\n", c.Count, c.Reason)
+	parts := make([]string, len(counts))
+	for i, c := range counts {
+		parts[i] = fmt.Sprintf("%d %s", c.Count, c.Reason)
 	}
+	Printf("  %d filtered out: %s\n", total, strings.Join(parts, MutedStyle.Render(separator)))
 }
 
 // PrintHiddenMovies prints one line per movie. more is the number of movies not listed.
@@ -45,7 +46,7 @@ func PrintHiddenMovies(movies []HiddenMovie, more int) {
 		reasonWidth = max(reasonWidth, lipgloss.Width(reasons[i]))
 	}
 
-	fmt.Println()
+	Println()
 	for i, m := range movies {
 		line := fmt.Sprintf("  %s  %4.1f  %6d votes  ", padRight(titles[i], titleWidth), m.Rating, m.Votes)
 		if m.Watch == "" {
@@ -55,7 +56,7 @@ func PrintHiddenMovies(movies []HiddenMovie, more int) {
 		Println(line + OriginalTitleStyle.Render(padRight(reasons[i], reasonWidth)) + "  → " + m.Watch)
 	}
 	if more > 0 {
-		fmt.Printf("  … and %d more with fewer votes\n", more)
+		Printf("  … and %d more with fewer votes\n", more)
 	}
 }
 

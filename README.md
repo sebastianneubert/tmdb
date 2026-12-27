@@ -104,9 +104,8 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 the most votes, all reasons, and where they are available to stream, rent or buy:
 
 ```
-Filtered out 3:
-    2  too few votes (min. 1000)
-    1  not on your providers
+✗ No matches in 3 movies
+  3 filtered out: 2 too few votes · 1 not on your providers
 
   Movie A (2006)   6.8    5120 votes  ✗ not on your providers          → WOW · rent: Apple TV
   Movie B (2019)   7.1      42 votes  ✗ too few votes                  → Netflix
@@ -129,7 +128,7 @@ In the summary every movie counts once, with the first reason. `-v` needs up to 
 ```
 
 - The age rating is taken from TMDb's release data of the watch region (`--region`), e.g. FSK for `DE`, MPA/BBFC for `US`/`GB`. If a movie has several releases with different ratings, the strictest one counts.
-- While the filter is active, every listed movie shows its age rating (e.g. `Age rating: 12+`) if one is known.
+- While the filter is active, every listed movie shows its age rating (e.g. `age 12+`) if one is known.
 - Movies without an age rating in that region are hidden as well. Use `--include-unrated` (or `INCLUDE_UNRATED=true`) to show them anyway.
 - Non-numeric ratings are mapped to ages: `G`/`U` = 0, `PG` = 10, `PG-13` = 13, `R` = 17, `NC-17` = 18.
 - `--max-age 0` (the default) switches the filter off. The filter needs one extra API request per movie that passed all other filters.

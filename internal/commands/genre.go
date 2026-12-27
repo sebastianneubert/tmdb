@@ -60,9 +60,9 @@ func runGenres(cmd *cobra.Command, args []string) error {
 		return genreResp.Genres[i].Name < genreResp.Genres[j].Name
 	})
 
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
+	display.Println(display.SeparatorStyle.Render(strings.Repeat("─", 60)))
 	fmt.Printf("Available Movie Genres (%d total)\n", len(genreResp.Genres))
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
+	display.Println(display.SeparatorStyle.Render(strings.Repeat("─", 60)))
 
 	// Display in two columns
 	half := (len(genreResp.Genres) + 1) / 2
@@ -81,7 +81,7 @@ func runGenres(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
+	display.Println(display.SeparatorStyle.Render(strings.Repeat("─", 60)))
 	fmt.Println("\n💡 Usage examples:")
 	fmt.Println("   tmdb top --genre Action")
 	fmt.Println("   tmdb search \"star\" --genre \"Science Fiction\"")

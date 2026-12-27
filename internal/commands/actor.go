@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
@@ -126,7 +125,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 		return displayPopularActors(client, config.LanguageForRegion(finalRegion))
 	}
 
-	fmt.Printf("Searching for actor: %s\n\n", actorName)
+	display.Status("Searching for %s…", actorName)
 
 	actorResults, err := client.SearchActor(actorName, config.LanguageForRegion(finalRegion))
 	if err != nil {
@@ -134,7 +133,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(actorResults.Results) == 0 {
-		fmt.Printf("No actors found matching '%s'\n", actorName)
+		display.PrintNothingFound(fmt.Sprintf("No actors found matching %q", actorName))
 		return nil
 	}
 
@@ -162,9 +161,9 @@ func runActor(cmd *cobra.Command, args []string) error {
 
 	// If multiple results and no --list flag, show matches prompt
 	if len(actorResults.Results) > 1 {
-		fmt.Printf("Found %d actors matching '%s'. Did you mean one of these?\n\n", len(actorResults.Results), actorName)
+		display.Printf("Found %d actors matching '%s'. Did you mean one of these?\n\n", len(actorResults.Results), actorName)
 		displayActorMatches(actorResults.Results)
-		fmt.Printf("\nTo view filmography, use:\n  tmdb actor \"%s\" 1\n\n", actorName)
+		display.Printf("\nTo view filmography, use:\n  tmdb actor \"%s\" 1\n\n", actorName)
 		return nil
 	}
 
@@ -194,8 +193,8 @@ func displayActorMatches(actors []models.Actor) {
 }
 
 func displayPopularActors(client Client, language string) error {
-	fmt.Println("Fetching popular actors...")
-	fmt.Println("Popular actors:")
+	display.Println("Fetching popular actors...")
+	display.Println("Popular actors:")
 
 	results, err := client.GetPopularActors(language, 1)
 	if err != nil {
@@ -203,7 +202,7 @@ func displayPopularActors(client Client, language string) error {
 	}
 
 	if len(results.Results) == 0 {
-		fmt.Println("No popular actors found.")
+		display.Println("No popular actors found.")
 		return nil
 	}
 
@@ -230,13 +229,26 @@ func displayPopularActors(client Client, language string) error {
 		})
 	}
 	display.DisplaySeparator()
-	fmt.Printf("Showing top %d popular actors\n", displayCount)
+	display.Printf("Showing top %d popular actors\n", displayCount)
 	return nil
 }
 
 func displayActorFilmography(client Client, actor models.Actor, finalRegion, finalProviders string, finalMinRating float64, finalMinVotes int, desiredProviders map[string]bool, genreFilter string, genreList []models.Genre, genreMap map[string]int, ageFilter *processor.AgeFilter) error {
-	display.Printf("Found: %s (TMDb ID: %d)\n", display.TitleStyle.Render(actor.Name), actor.ID)
-	fmt.Printf("Fetching filmography...\n\n")
+	info := display.SearchInfo{
+		Icon:      "🎬",
+		Title:     actor.Name,
+		MinRating: finalMinRating,
+		MinVotes:  finalMinVotes,
+		Region:    finalRegion,
+		Providers: finalProviders,
+		Genre:     genreFilter,
+	}
+	if ageFilter != nil {
+		info.MaxAge = ageFilter.MaxAge
+		info.IncludeUnrated = ageFilter.IncludeUnrated
+	}
+	display.PrintHeader(info)
+	display.Status("Fetching filmography…")
 
 	credits, err := client.GetActorCredits(actor.ID, config.LanguageForRegion(finalRegion))
 	if err != nil {
@@ -244,14 +256,8 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 	}
 
 	if len(credits.Cast) == 0 {
-		fmt.Printf("No movie credits found.\n")
+		display.PrintNothingFound("No movie credits found")
 		return nil
-	}
-
-	fmt.Printf("Filtering with Min Rating: %.1f | Min Votes: %d\n", finalMinRating, finalMinVotes)
-	fmt.Printf("Checking [%s] in region [%s]\n\n", finalProviders, strings.ToUpper(finalRegion))
-	if ageFilter != nil {
-		printAgeFilterNotice(ageFilter.MaxAge, ageFilter.IncludeUnrated, finalRegion)
 	}
 
 	resultsFound := 0
@@ -266,7 +272,8 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 		age:              ageFilter,
 	}
 
-	for _, movie := range credits.Cast {
+	for i, movie := range credits.Cast {
+		display.Status("Filtering %d/%d…", i+1, len(credits.Cast))
 		availableProviders, ok := filter.allows(&movie)
 		if !ok {
 			continue
@@ -309,12 +316,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 		}
 	}
 
-	display.DisplaySeparator()
-	if resultsFound == 0 {
-		fmt.Printf("No movies found for %s.\n", actor.Name)
-	} else {
-		fmt.Printf("Found %d movies starring %s.\n", resultsFound, actor.Name)
-	}
+	display.PrintResult(resultsFound, filter.checked(resultsFound), "movies")
 	filter.printHidden(actorVerbose)
 	return nil
 }

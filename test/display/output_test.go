@@ -26,106 +26,60 @@ func captureOutput(f func()) string {
 	return buf.String()
 }
 
-func TestPrintSearchStartMessage(t *testing.T) {
-	output := captureOutput(func() {
-		display.PrintSearchStartMessage("Test Movies", 7.5, 500, "Netflix,Amazon", "US")
-	})
+func TestPrintHeader(t *testing.T) {
+	info := display.SearchInfo{
+		Icon: "🔍", Title: "Matrix", MinRating: 7.5, MinVotes: 500, Region: "us", Providers: "Netflix,Disney Plus",
+	}
+	output := captureOutput(func() { display.PrintHeader(info) })
+	if want := "\n🔍 Matrix\n   ★ 7.5+ · 500+ votes · US · Netflix, Disney Plus\n\n"; output != want {
+		t.Errorf("got %q, want %q", output, want)
+	}
 
-	if !strings.Contains(output, "Test Movies") {
-		t.Error("Output should contain search type")
-	}
-	if !strings.Contains(output, "7.5") {
-		t.Error("Output should contain min rating")
-	}
-	if !strings.Contains(output, "500") {
-		t.Error("Output should contain min votes")
-	}
-	if !strings.Contains(output, "Netflix,Amazon") {
-		t.Error("Output should contain providers")
-	}
-	if !strings.Contains(output, "US") {
-		t.Error("Output should contain region")
+	info.Genre, info.MaxAge, info.IncludeUnrated = "Drama", 12, true
+	output = captureOutput(func() { display.PrintHeader(info) })
+	if want := "500+ votes · Drama · up to age 12 or unrated · US"; !strings.Contains(output, want) {
+		t.Errorf("expected %q in %q", want, output)
 	}
 }
 
-func TestPrintSearchResultsSummaryWithResults(t *testing.T) {
-	output := captureOutput(func() {
-		display.PrintSearchResultsSummary("top-rated movies", 5)
-	})
-
-	if !strings.Contains(output, "5") {
-		t.Error("Output should contain result count")
+func TestPrintResult(t *testing.T) {
+	tests := []struct {
+		found, checked int
+		want           string
+	}{
+		{0, 7, "✗ No matches in 7 movies\n"},
+		{0, 1, "✗ No matches in 1 movie\n"},
+		{1, 7, "✓ 1 match in 7 movies\n"},
+		{3, 20, "✓ 3 matches in 20 movies\n"},
+		{5, 0, "✓ 5 matches\n"}, // number of checked movies not known
+		{0, 0, "✗ No matches\n"},
 	}
-	if !strings.Contains(output, "top-rated movies") {
-		t.Error("Output should contain search type")
-	}
-	if strings.Contains(output, "No") && strings.Contains(output, "found") {
-		t.Error("Output should not say 'No results' when results > 0")
-	}
-}
-
-func TestPrintSearchResultsSummaryNoResults(t *testing.T) {
-	output := captureOutput(func() {
-		display.PrintSearchResultsSummary("popular movies", 0)
-	})
-
-	if !strings.Contains(output, "No") {
-		t.Error("Output should contain 'No'")
-	}
-	if !strings.Contains(output, "popular movies") {
-		t.Error("Output should contain search type")
+	for _, tt := range tests {
+		got := captureOutput(func() { display.PrintResult(tt.found, tt.checked, "movies") })
+		if got != tt.want {
+			t.Errorf("PrintResult(%d, %d): got %q, want %q", tt.found, tt.checked, got, tt.want)
+		}
 	}
 }
 
-func TestPrintSearchNoResults(t *testing.T) {
+func TestDisplayMovieCard(t *testing.T) {
 	output := captureOutput(func() {
-		display.PrintSearchNoResults("Matrix", 15)
+		display.DisplayMovie(display.MovieDisplay{
+			Number: 1, Title: "Der Pate", EnglishTitle: "The Godfather", Year: "(1972)", Rating: 8.7, Votes: 21000,
+			Providers: []string{"Netflix", "WOW"}, Genres: []string{"Drama", "Krimi"}, Character: "Michael",
+			TmdbID: 238, ImdbID: "tt0068646", Overview: "Text",
+		})
 	})
+	want := ` 1 Der Pate The Godfather (1972)
+   ★ 8.7 · 21000 votes · Drama, Krimi
+   as Michael
+   ▶ Netflix, WOW
+   Text
+   https://www.themoviedb.org/movie/238  https://www.imdb.com/title/tt0068646
 
-	if !strings.Contains(output, "Matrix") {
-		t.Error("Output should contain query")
-	}
-	if !strings.Contains(output, "15") {
-		t.Error("Output should contain movies checked count")
-	}
-}
-
-func TestPrintSearchCompleteMessage(t *testing.T) {
-	output := captureOutput(func() {
-		display.PrintSearchCompleteMessage(3, 20)
-	})
-
-	if !strings.Contains(output, "3") {
-		t.Error("Output should contain results found count")
-	}
-	if !strings.Contains(output, "20") {
-		t.Error("Output should contain total movies checked count")
-	}
-	if !strings.Contains(output, "complete") {
-		t.Error("Output should indicate search is complete")
-	}
-}
-
-func TestPrintSearchCompleteMessageSingleResult(t *testing.T) {
-	output := captureOutput(func() {
-		display.PrintSearchCompleteMessage(1, 1)
-	})
-
-	if !strings.Contains(output, "1") {
-		t.Error("Output should contain count 1")
-	}
-}
-
-func TestPrintSearchCompleteMessageManyResults(t *testing.T) {
-	output := captureOutput(func() {
-		display.PrintSearchCompleteMessage(100, 500)
-	})
-
-	if !strings.Contains(output, "100") {
-		t.Error("Output should contain results count")
-	}
-	if !strings.Contains(output, "500") {
-		t.Error("Output should contain checked count")
+`
+	if output != want {
+		t.Errorf("got:\n%s\nwant:\n%s", output, want)
 	}
 }
 
@@ -141,7 +95,7 @@ func TestDisplayMovieShowsAgeRatingOnlyWhenAvailable(t *testing.T) {
 
 	t.Run("without age rating no age line is printed", func(t *testing.T) {
 		output := captureOutput(func() { display.DisplayMovie(movie) })
-		if strings.Contains(output, "Age rating") {
+		if strings.Contains(output, "age ") {
 			t.Errorf("output should not contain an age line, got:\n%s", output)
 		}
 	})
@@ -149,7 +103,7 @@ func TestDisplayMovieShowsAgeRatingOnlyWhenAvailable(t *testing.T) {
 	t.Run("with age rating the age is printed", func(t *testing.T) {
 		movie.AgeRating = "12+"
 		output := captureOutput(func() { display.DisplayMovie(movie) })
-		if !strings.Contains(output, "Age rating:") || !strings.Contains(output, "12+") {
+		if !strings.Contains(output, "age 12+") {
 			t.Errorf("output should contain the age rating, got:\n%s", output)
 		}
 	})
@@ -181,7 +135,7 @@ func TestDisplayMovieTruncationKeepsUmlautsIntact(t *testing.T) {
 	output := captureOutput(func() {
 		display.DisplayMovie(display.MovieDisplay{Number: 1, Title: "T", Overview: overview, TmdbID: 1})
 	})
-	if want := "Overview: " + strings.Repeat("ü", 100) + "...\n"; !strings.Contains(output, want) {
+	if want := "   " + strings.Repeat("ü", 100) + "...\n"; !strings.Contains(output, want) {
 		t.Errorf("expected 100 intact characters:\n%q", output)
 	}
 }

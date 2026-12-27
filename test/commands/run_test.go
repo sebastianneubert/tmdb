@@ -389,7 +389,7 @@ func TestShows(t *testing.T) {
 	if !strings.Contains(out, "Great Series") || strings.Contains(out, "Bad Series") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
-	if !strings.Contains(out, "Displayed 1 top-rated TV shows") {
+	if !strings.Contains(out, "✓ 1 match") {
 		t.Errorf("expected summary:\n%s", out)
 	}
 }
