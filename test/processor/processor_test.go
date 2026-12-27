@@ -12,15 +12,11 @@ import (
 
 // MockAPIClient is a mock implementation of the API client for testing
 type MockAPIClient struct {
-	Pages              int
-	MoviesPerPage      int
-	FailOnPage         int
-	RatingsToReturn    []float64
-	VotesToReturn      []int
-	GenreIDsToReturn   [][]int
-	WatchProvidersMap  map[int][]*models.Provider
-	FilterByGenre      bool
-	GenreIDFilterValue int
+	Pages            int
+	MoviesPerPage    int
+	RatingsToReturn  []float64
+	VotesToReturn    []int
+	GenreIDsToReturn [][]int
 }
 
 func TestMovieProcessorWithSuccessfulFetch(t *testing.T) {
@@ -37,10 +33,11 @@ func TestMovieProcessorWithSuccessfulFetch(t *testing.T) {
 		},
 	}
 
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-		MinRating: 7.0,
-		MinVotes:  200,
-		Region:    "US",
+	mp := processor.NewMovieProcessor(onNetflix(1, 2, 3, 4), processor.FilterConfig{
+		MinRating:        7.0,
+		MinVotes:         200,
+		Region:           "DE",
+		DesiredProviders: netflixOnly,
 	})
 
 	fetchCallCount := 0
@@ -110,7 +107,7 @@ func TestMovieProcessorWithSuccessfulFetch(t *testing.T) {
 }
 
 func TestMovieProcessorFirstPageErrorIsReturned(t *testing.T) {
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{Region: "US"})
+	mp := processor.NewMovieProcessor(onNetflix(), processor.FilterConfig{Region: "DE", DesiredProviders: netflixOnly})
 
 	boom := errors.New("API error")
 	fetchCalls := 0
@@ -131,7 +128,7 @@ func TestMovieProcessorFirstPageErrorIsReturned(t *testing.T) {
 }
 
 func TestMovieProcessorLaterPageErrorIsOnlyAWarning(t *testing.T) {
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{Region: "US"})
+	mp := processor.NewMovieProcessor(onNetflix(1, 2, 3), processor.FilterConfig{Region: "DE", DesiredProviders: netflixOnly})
 
 	shown := 0
 	err := mp.Process(
@@ -153,10 +150,11 @@ func TestMovieProcessorLaterPageErrorIsOnlyAWarning(t *testing.T) {
 }
 
 func TestMovieProcessorProcessFuncError(t *testing.T) {
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-		MinRating: 7.0,
-		MinVotes:  200,
-		Region:    "US",
+	mp := processor.NewMovieProcessor(onNetflix(1), processor.FilterConfig{
+		MinRating:        7.0,
+		MinVotes:         200,
+		Region:           "DE",
+		DesiredProviders: netflixOnly,
 	})
 
 	processCallCount := 0
@@ -204,10 +202,12 @@ func TestMovieProcessorRatingFilter(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-			MinRating: tt.minRating,
-			MinVotes:  0,
-			Region:    "US",
+		client := onNetflix(1)
+		mp := processor.NewMovieProcessor(client, processor.FilterConfig{
+			MinRating:        tt.minRating,
+			MinVotes:         0,
+			Region:           "DE",
+			DesiredProviders: netflixOnly,
 		})
 
 		processCallCount := 0
@@ -232,6 +232,9 @@ func TestMovieProcessorRatingFilter(t *testing.T) {
 
 		mp.Process(fetchFunc, processFunc)
 
+		if requested := len(client.calls) > 0; requested != tt.shouldProcess {
+			t.Errorf("%+v: details requested = %v, only movies that pass need them", tt, requested)
+		}
 		if tt.shouldProcess && processCallCount != 1 {
 			t.Errorf("MinRating=%.1f, MovieRating=%.1f: expected processFunc to be called, but wasn't", tt.minRating, tt.movieRating)
 		}
@@ -255,10 +258,12 @@ func TestMovieProcessorVotesFilter(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-			MinRating: 0,
-			MinVotes:  tt.minVotes,
-			Region:    "US",
+		client := onNetflix(1)
+		mp := processor.NewMovieProcessor(client, processor.FilterConfig{
+			MinRating:        0,
+			MinVotes:         tt.minVotes,
+			Region:           "DE",
+			DesiredProviders: netflixOnly,
 		})
 
 		processCallCount := 0
@@ -283,6 +288,9 @@ func TestMovieProcessorVotesFilter(t *testing.T) {
 
 		mp.Process(fetchFunc, processFunc)
 
+		if requested := len(client.calls) > 0; requested != tt.shouldProcess {
+			t.Errorf("%+v: details requested = %v, only movies that pass need them", tt, requested)
+		}
 		if tt.shouldProcess && processCallCount != 1 {
 			t.Errorf("MinVotes=%d, MovieVotes=%d: expected processFunc to be called, but wasn't", tt.minVotes, tt.movieVotes)
 		}
@@ -293,10 +301,11 @@ func TestMovieProcessorVotesFilter(t *testing.T) {
 }
 
 func TestMovieProcessorEmptyResults(t *testing.T) {
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-		MinRating: 7.0,
-		MinVotes:  200,
-		Region:    "US",
+	mp := processor.NewMovieProcessor(onNetflix(), processor.FilterConfig{
+		MinRating:        7.0,
+		MinVotes:         200,
+		Region:           "DE",
+		DesiredProviders: netflixOnly,
 	})
 
 	processCallCount := 0
@@ -335,6 +344,15 @@ func (c *bundleClient) GetMovieBundle(id int, language string) (*models.MovieBun
 		return nil, errors.New("request failed")
 	}
 	return b, nil
+}
+
+// onNetflix returns a client for movies that are on Netflix in DE.
+func onNetflix(ids ...int) *bundleClient {
+	c := &bundleClient{bundles: map[int]*models.MovieBundle{}}
+	for _, id := range ids {
+		c.bundles[id] = bundle(id, "")
+	}
+	return c
 }
 
 // bundle returns the details of a movie that is on Netflix in DE. An empty certification
@@ -388,6 +406,9 @@ func TestProcessorRequestsDetailsOncePerMovieAndPassesThemOn(t *testing.T) {
 	}
 	if !equalInts(shown, []int{1}) {
 		t.Errorf("shown = %v, want [1]", shown)
+	}
+	if skipped, reason := mp.Skipped(); skipped != 1 || reason == nil {
+		t.Errorf("Skipped() = %d, %v, want the failed request of movie 3", skipped, reason)
 	}
 	if got := strings.Join(client.calls, ", "); got != "1 de-DE, 2 de-DE, 3 de-DE" {
 		t.Errorf("requests = %q", got)

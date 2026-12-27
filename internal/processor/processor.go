@@ -37,7 +37,6 @@ type MovieProcessor struct {
 }
 
 // NewMovieProcessor creates a new MovieProcessor instance
-// A nil client skips the streaming availability check.
 func NewMovieProcessor(client BundleClient, config FilterConfig) *MovieProcessor {
 	return &MovieProcessor{
 		client: client,
@@ -94,24 +93,18 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 			}
 
 			// Check streaming availability. This needs a request, so it only runs for movies
-			// that passed the filters above. If no client is provided (e.g. in tests),
-			// assume availability so tests can focus on filtering logic.
-			var availableProviders []string
-			bundle := &models.MovieBundle{ID: movie.ID}
-			if mp.client != nil {
-				bundle, err = mp.client.GetMovieBundle(movie.ID, config.LanguageForRegion(mp.config.Region))
-				if err != nil {
-					if mp.skipped == 0 {
-						mp.skipError = err
-					}
-					mp.skipped++
-					continue
+			// that passed the filters above.
+			bundle, err := mp.client.GetMovieBundle(movie.ID, config.LanguageForRegion(mp.config.Region))
+			if err != nil {
+				if mp.skipped == 0 {
+					mp.skipError = err
 				}
-				var isAvailable bool
-				availableProviders, isAvailable = filters.CheckAvailability(bundle.WatchProviders.Results[mp.config.Region], mp.config.DesiredProviders)
-				if !isAvailable {
-					continue
-				}
+				mp.skipped++
+				continue
+			}
+			availableProviders, isAvailable := filters.CheckAvailability(bundle.WatchProviders.Results[mp.config.Region], mp.config.DesiredProviders)
+			if !isAvailable {
+				continue
 			}
 
 			// Apply the age filter last, so that its summary only counts movies that
