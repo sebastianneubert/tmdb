@@ -228,7 +228,7 @@ func displayPopularActors(client Client, language string) error {
 }
 
 func displayActorFilmography(client Client, actor models.Actor, finalRegion, finalProviders string, finalMinRating float64, finalMinVotes int, desiredProviders map[string]bool, genreFilter string, genreList []models.Genre, genreMap map[string]int, ageFilter *processor.AgeFilter) error {
-	fmt.Printf("Found: %s (TMDb ID: %d)\n", display.TitleStyle.Render(actor.Name), actor.ID)
+	display.Printf("Found: %s (TMDb ID: %d)\n", display.TitleStyle.Render(actor.Name), actor.ID)
 	fmt.Printf("Fetching filmography...\n\n")
 
 	credits, err := client.GetActorCredits(actor.ID, config.LanguageForRegion(finalRegion))
