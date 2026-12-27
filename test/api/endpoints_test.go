@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sebastianneubert/tmdb/internal/api"
+	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
 // fake is a tiny TMDb stand-in: it serves canned JSON per path and records requests.
@@ -52,34 +53,47 @@ func TestNewClientRequiresKey(t *testing.T) {
 	}
 }
 
-func TestMovieListEndpoints(t *testing.T) {
-	list := `{"page":2,"results":[{"id":1,"title":"A","vote_average":8.1,"vote_count":5000}],"total_pages":3,"total_results":50}`
+func TestDiscover(t *testing.T) {
 	f, c := newFake(t, map[string]string{
-		"/movie/top_rated": list,
-		"/movie/popular":   list,
-		"/discover/movie":  list,
+		"/discover/movie": `{"page":2,"results":[{"id":1,"title":"A","vote_average":8.1,"vote_count":5000}],"total_pages":3,"total_results":50}`,
+		"/discover/tv":    `{"page":1,"results":[{"id":3,"name":"Serie","first_air_date":"2020-01-01"}],"total_pages":1}`,
 	})
-
-	r, err := c.GetTopRatedMovies(2, "de-DE")
-	if err != nil || len(r.Results) != 1 || r.Results[0].Title != "A" || r.Page != 2 {
-		t.Fatalf("top rated: %+v %v", r, err)
+	check := func(want map[string]string) {
+		t.Helper()
+		for key, value := range want {
+			if got := f.lastQuery(key); got != value {
+				t.Errorf("%s = %q, want %q", key, got, value)
+			}
+		}
 	}
-	if f.lastQuery("page") != "2" || f.lastQuery("language") != "de-DE" {
-		t.Error("top rated params not sent")
-	}
 
-	if _, err := c.GetPopularMovies(1, "en-US"); err != nil {
+	query := models.DiscoverQuery{
+		Language: "de-DE", Region: "DE", ProviderIDs: []int{8, 337}, SortBy: models.SortByRating,
+		MinRating: 7.45, MinVotes: 500, GenreID: 80, Year: 1999,
+	}
+	r, err := c.DiscoverMovies(2, query)
+	if err != nil || len(r.Results) != 1 || r.Results[0].Title != "A" || r.TotalPages != 3 {
+		t.Fatalf("movies: %+v %v", r, err)
+	}
+	filters := map[string]string{
+		"page": "2", "language": "de-DE", "sort_by": "vote_average.desc",
+		"watch_region": "DE", "with_watch_providers": "8|337", "with_watch_monetization_types": "flatrate",
+		"vote_average.gte": "7.450", "vote_count.gte": "500", "with_genres": "80", "primary_release_year": "1999",
+	}
+	check(filters)
+
+	shows, err := c.DiscoverShows(2, query)
+	if err != nil || shows.Results[0].GetYear() != "(2020)" {
+		t.Fatalf("shows: %+v %v", shows, err)
+	}
+	filters["primary_release_year"] = "" // only for movies
+	check(filters)
+
+	// filters that are not set are not sent
+	if _, err := c.DiscoverMovies(1, models.DiscoverQuery{SortBy: models.SortByPopularity, MinRating: -0.05}); err != nil {
 		t.Fatal(err)
 	}
-
-	if _, err := c.GetTopRatedMoviesByYear(1, "en-US", 1999, 500); err != nil {
-		t.Fatal(err)
-	}
-	if f.lastQuery("primary_release_year") != "1999" ||
-		f.lastQuery("vote_count.gte") != "500" ||
-		f.lastQuery("sort_by") != "vote_average.desc" {
-		t.Error("discover params not sent")
-	}
+	check(map[string]string{"sort_by": "popularity.desc", "vote_average.gte": "", "vote_count.gte": "", "with_genres": "", "primary_release_year": ""})
 }
 
 func TestMovieBundleNeedsOneRequest(t *testing.T) {
@@ -134,14 +148,13 @@ func TestEndpointErrorsArePropagated(t *testing.T) {
 	_, c := newFake(t, map[string]string{}) // everything is 404
 
 	checks := map[string]func() error{
-		"top":          func() error { _, e := c.GetTopRatedMovies(1, "en"); return e },
-		"popular":      func() error { _, e := c.GetPopularMovies(1, "en"); return e },
-		"byYear":       func() error { _, e := c.GetTopRatedMoviesByYear(1, "en", 2000, 1); return e },
+		"discover":     func() error { _, e := c.DiscoverMovies(1, models.DiscoverQuery{}); return e },
+		"discoverTV":   func() error { _, e := c.DiscoverShows(1, models.DiscoverQuery{}); return e },
 		"bundle":       func() error { _, e := c.GetMovieBundle(1, "en"); return e },
 		"genres":       func() error { _, e := c.GetGenres("en"); return e },
 		"search":       func() error { _, e := c.SearchMovie("x", "en", "DE"); return e },
 		"providerList": func() error { _, e := c.GetWatchProviderList("DE"); return e },
-		"topShows":     func() error { _, e := c.GetTopRatedShows(1, "en"); return e },
+		"showProvList": func() error { _, e := c.GetShowWatchProviderList("DE"); return e },
 		"showBundle":   func() error { _, e := c.GetShowBundle(1, "en"); return e },
 		"searchActor":  func() error { _, e := c.SearchActor("x", "en"); return e },
 		"credits":      func() error { _, e := c.GetActorCredits(1, "en"); return e },
@@ -155,8 +168,8 @@ func TestEndpointErrorsArePropagated(t *testing.T) {
 }
 
 func TestInvalidJSONIsError(t *testing.T) {
-	_, c := newFake(t, map[string]string{"/movie/popular": `not json`})
-	if _, err := c.GetPopularMovies(1, "en"); err == nil {
+	_, c := newFake(t, map[string]string{"/genre/movie/list": `not json`})
+	if _, err := c.GetGenres("en"); err == nil {
 		t.Fatal("expected decode error")
 	}
 }
@@ -200,9 +213,8 @@ func TestProviderList(t *testing.T) {
 	}
 }
 
-func TestShowEndpoints(t *testing.T) {
+func TestShowBundleNeedsOneRequest(t *testing.T) {
 	f, c := newFake(t, map[string]string{
-		"/tv/top_rated": `{"page":1,"results":[{"id":3,"name":"Serie","first_air_date":"2020-01-01"}],"total_pages":1}`,
 		"/tv/3": `{
 			"id":3, "name":"Serie", "original_name":"Série",
 			"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Wow"}]}}},
@@ -210,11 +222,6 @@ func TestShowEndpoints(t *testing.T) {
 			"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Series"}}]}
 		}`,
 	})
-
-	r, err := c.GetTopRatedShows(1, "de-DE")
-	if err != nil || r.Results[0].GetYear() != "(2020)" {
-		t.Fatalf("top shows: %+v %v", r, err)
-	}
 
 	b, err := c.GetShowBundle(3, "de-DE")
 	if err != nil {
@@ -229,8 +236,8 @@ func TestShowEndpoints(t *testing.T) {
 	if b.ExternalIDs.ImdbID != "tt3" || b.ExternalIDs.TvdbID != 33 {
 		t.Errorf("external ids: %+v", b.ExternalIDs)
 	}
-	if len(f.calls) != 2 {
-		t.Errorf("expected one request for the list and one for the show, got %d", len(f.calls))
+	if len(f.calls) != 1 {
+		t.Errorf("expected a single request, got %d", len(f.calls))
 	}
 	if got := f.lastQuery("append_to_response"); got != "watch/providers,external_ids,translations" {
 		t.Errorf("append_to_response = %q", got)

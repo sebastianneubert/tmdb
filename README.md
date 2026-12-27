@@ -98,6 +98,13 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 ./tmdb shows --min-rating 8.0
 ```
 
+`top` and `shows` are sorted by the TMDb rating, `popular` by the popularity on TMDb. Ratings are always those of TMDb,
+its API has no IMDb ratings.
+
+All three load at most the first 100 titles that match your filters and show up to 40 of them. So a title that is not
+listed can still be available: use stricter filters, or look for it with `tmdb search`. `--max-age` is only applied to
+these 100 titles, so `top` and `popular` can show fewer than 40 movies although there are more.
+
 ## Why is a movie not shown?
 
 `search` and `actor` tell you how many movies each filter removed. `--verbose` (`-v`) also lists the 20 of them with

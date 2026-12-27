@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -98,21 +99,7 @@ func runProviders(cmd *cobra.Command, args []string) error {
 	display.PrintHint("Your providers: " + strings.ReplaceAll(cfg.Providers, ",", ", "))
 
 	// Report entries of the current setting that match no provider in this region.
-	var unmatched []string
-	for entry := range desired {
-		single := map[string]bool{entry: true}
-		found := false
-		for _, p := range all {
-			if matchesProvider(p.Name, single) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			unmatched = append(unmatched, entry)
-		}
-	}
-	sort.Strings(unmatched)
+	unmatched := unknownProviders(all, desired)
 
 	if len(unmatched) > 0 {
 		display.Println()
@@ -121,6 +108,22 @@ func runProviders(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// unknownProviders returns the desired names that match none of the providers, sorted.
+func unknownProviders(all []models.ProviderInfo, desired map[string]bool) []string {
+	var unknown []string
+	for name := range desired {
+		if name == "" {
+			continue // e.g. from a trailing comma
+		}
+		single := map[string]bool{name: true}
+		if !slices.ContainsFunc(all, func(p models.ProviderInfo) bool { return matchesProvider(p.Name, single) }) {
+			unknown = append(unknown, name)
+		}
+	}
+	sort.Strings(unknown)
+	return unknown
 }
 
 // matchesProvider reuses the matching logic of the search commands for a single provider name.

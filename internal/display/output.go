@@ -15,6 +15,7 @@ type SearchInfo struct {
 	Region    string
 	Providers string // comma-separated, as configured
 	Genre     string // empty = all
+	SortedBy  string // sort criterion, empty = not shown
 	// MaxAge is the age limit, 0 = off.
 	MaxAge         int
 	IncludeUnrated bool
@@ -39,6 +40,9 @@ func PrintHeader(s SearchInfo) {
 		filters = append(filters, AgeRatingStyle.Render(age))
 	}
 	filters = append(filters, strings.ToUpper(s.Region), ProviderStyle.Render(joinProviders(s.Providers)))
+	if s.SortedBy != "" {
+		filters = append(filters, "sorted by "+s.SortedBy)
+	}
 
 	Printf("\n%s %s\n", s.Icon, HeadingStyle.Render(s.Title))
 	Printf("   %s\n\n", strings.Join(filters, MutedStyle.Render(separator)))

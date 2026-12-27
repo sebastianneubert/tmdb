@@ -8,10 +8,19 @@ import (
 
 // GetWatchProviderList returns all movie streaming providers TMDb knows for a region.
 func (c *Client) GetWatchProviderList(region string) (*models.ProviderListResponse, error) {
+	return c.providerList("/watch/providers/movie", region)
+}
+
+// GetShowWatchProviderList is GetWatchProviderList for TV shows.
+func (c *Client) GetShowWatchProviderList(region string) (*models.ProviderListResponse, error) {
+	return c.providerList("/watch/providers/tv", region)
+}
+
+func (c *Client) providerList(apiPath, region string) (*models.ProviderListResponse, error) {
 	params := url.Values{}
 	params.Set("watch_region", region)
 
-	req, err := c.createRequest("/watch/providers/movie", params)
+	req, err := c.createRequest(apiPath, params)
 	if err != nil {
 		return nil, err
 	}

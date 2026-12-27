@@ -25,8 +25,11 @@ type fakeClient struct {
 	onlyIn    string                         // region the providers are limited to (empty = all regions)
 	releases  map[int]string                 // movie ID -> certification in DE
 	shows     []models.Show
-	provList  []models.ProviderInfo
-	topCalls  int
+	provList  []models.ProviderInfo // nil = only Netflix
+	queries   []models.DiscoverQuery
+	listErr   error // returned by DiscoverMovies and DiscoverShows only
+	failPage  int   // the page listErr is returned for (0 = all)
+	pageSize  int   // of DiscoverMovies and DiscoverShows (0 = everything on one page)
 
 	genreErr   error    // returned by GetGenres only
 	genreCalls []string // languages of all GetGenres calls
@@ -70,21 +73,24 @@ func (f *fakeClient) page(p int) *models.DiscoverResponse {
 	return &models.DiscoverResponse{Page: p, Results: f.movies, TotalPages: 1, TotalResults: len(f.movies)}
 }
 
-func (f *fakeClient) GetTopRatedMovies(p int, lang string) (*models.DiscoverResponse, error) {
-	f.seen("top", lang)
-	f.topCalls++
-	if f.err != nil {
-		return nil, f.err
+func (f *fakeClient) DiscoverMovies(p int, query models.DiscoverQuery) (*models.DiscoverResponse, error) {
+	f.seen("discover", query.Language)
+	f.queries = append(f.queries, query)
+	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
+		return nil, f.listErr
 	}
-	return f.page(p), nil
+	movies, pages := pageOf(f.movies, p, f.pageSize)
+	return &models.DiscoverResponse{Page: p, Results: movies, TotalPages: pages}, nil
 }
 
-func (f *fakeClient) GetPopularMovies(p int, lang string) (*models.DiscoverResponse, error) {
-	f.seen("popular", lang)
-	if f.err != nil {
-		return nil, f.err
+// pageOf returns a copy of one page of all, because the commands sort the results, and the
+// number of pages.
+func pageOf[T any](all []T, page, size int) ([]T, int) {
+	if size == 0 {
+		size = max(len(all), 1)
 	}
-	return f.page(p), nil
+	start, end := min((page-1)*size, len(all)), min(page*size, len(all))
+	return append([]T(nil), all[start:end]...), (len(all) + size - 1) / size
 }
 
 func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.DiscoverResponse, error) {
@@ -118,16 +124,26 @@ func (f *fakeClient) GetWatchProviderList(region string) (*models.ProviderListRe
 	if f.err != nil {
 		return nil, f.err
 	}
+	if f.provList == nil {
+		return &models.ProviderListResponse{Results: []models.ProviderInfo{{ID: 8, Name: "Netflix"}}}, nil
+	}
 	return &models.ProviderListResponse{Results: f.provList}, nil
 }
 
-func (f *fakeClient) GetTopRatedShows(p int, lang string) (*models.ShowDiscoverResponse, error) {
-	f.seen("shows", lang)
-	if f.err != nil {
-		return nil, f.err
-	}
-	return &models.ShowDiscoverResponse{Page: p, Results: f.shows, TotalPages: 1}, nil
+func (f *fakeClient) GetShowWatchProviderList(region string) (*models.ProviderListResponse, error) {
+	return f.GetWatchProviderList(region)
 }
+
+func (f *fakeClient) DiscoverShows(p int, query models.DiscoverQuery) (*models.ShowDiscoverResponse, error) {
+	f.seen("discover shows", query.Language)
+	f.queries = append(f.queries, query)
+	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
+		return nil, f.listErr
+	}
+	shows, pages := pageOf(f.shows, p, f.pageSize)
+	return &models.ShowDiscoverResponse{Page: p, Results: shows, TotalPages: pages}, nil
+}
+
 func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, error) {
 	f.seen("show bundle", lang)
 	f.bundleCalls = append(f.bundleCalls, id)
@@ -268,8 +284,8 @@ func TestTopShowsOnlyMatchingMovies(t *testing.T) {
 			t.Errorf("%q should be filtered out:\n%s", hidden, out)
 		}
 	}
-	if fake.topCalls != 1 {
-		t.Errorf("TotalPages=1 should stop after one fetch, got %d calls", fake.topCalls)
+	if len(fake.queries) != 1 {
+		t.Errorf("TotalPages=1 should stop after one fetch, got %d calls", len(fake.queries))
 	}
 }
 
@@ -480,17 +496,16 @@ func TestCommandsRequestTheLanguageOfTheRegion(t *testing.T) {
 	}
 
 	run(t, fake, "top", "--region", "BR")
-	run(t, fake, "popular", "--region", "BR")
 	run(t, fake, "actor", "Solo Star", "--region", "BR")
 
-	for method, want := range map[string]string{"top": "pt-BR", "popular": "pt-BR", "credits": "pt-BR", "bundle": "pt-BR"} {
+	for method, want := range map[string]string{"discover": "pt-BR", "credits": "pt-BR", "bundle": "pt-BR"} {
 		if got := fake.langs[method]; got != want {
 			t.Errorf("%s asked for language %q, want %q", method, got, want)
 		}
 	}
 
 	run(t, fake, "top") // the default region DE
-	if got := fake.langs["top"]; got != "de-DE" {
+	if got := fake.langs["discover"]; got != "de-DE" {
 		t.Errorf("default language = %q, want de-DE", got)
 	}
 }
