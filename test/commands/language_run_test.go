@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sebastianneubert/tmdb/internal/commands"
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
@@ -284,6 +285,51 @@ func TestMissingDescriptionIsShownInEnglish(t *testing.T) {
 		fake.movies[0].Overview, fake.shows[0].Overview = "Lokaler Text.", "Lokaler Text."
 		if out := run(t, fake, args...); strings.Contains(out, "English text.") || !strings.Contains(out, "Lokaler Text.") {
 			t.Errorf("%v: the description of the region comes first:\n%s", args, out)
+		}
+	}
+}
+
+// The error comes before the first request: the empty fake would panic or answer.
+func TestInvalidRegionIsAnError(t *testing.T) {
+	commandsWithRegion := [][]string{{"top"}, {"popular"}, {"shows"}, {"search", "x"}, {"actor", "x"}, {"genres"}, {"providers"}}
+	for _, args := range commandsWithRegion {
+		fake := genreFixture()
+		msg := runFails(t, fake, append(args, "--region", "Germany")...)
+		if !strings.Contains(msg, `invalid region "Germany"`) || !strings.Contains(msg, "like DE") {
+			t.Errorf("%v: unexpected error %q", args, msg)
+		}
+		for _, region := range []string{"UK", "XX"} { // two letters, but no country codes
+			if msg := runFails(t, fake, append(args, "--region", region)...); !strings.Contains(msg, "invalid region") {
+				t.Errorf("%v --region %s: unexpected error %q", args, region, msg)
+			}
+		}
+		if len(fake.langs) > 0 {
+			t.Errorf("%v: requests were sent: %v", args, fake.langs)
+		}
+
+		// the same for REGION of the config, unless the flag overrides it
+		cfg := testConfig
+		cfg.Region = "Germany"
+		factory := func(string, int) (commands.Client, error) { return genreFixture(), nil }
+		finish := withState(t, cfg, factory)
+		err := commands.RunCommand(args)
+		flagErr := commands.RunCommand([]string{"genres", "--region", "DE"})
+		finish()
+		if err == nil || !strings.Contains(err.Error(), `invalid region "Germany"`) {
+			t.Errorf("%v with REGION=Germany: got %v", args, err)
+		}
+		if flagErr != nil {
+			t.Errorf("--region DE should override REGION=Germany, got %v", flagErr)
+		}
+	}
+}
+
+func TestBelgiumIsNotShownInBelarusian(t *testing.T) {
+	fake := genreFixture()
+	run(t, fake, "top", "--region", "BE", "--providers", "Netflix")
+	for method, language := range fake.langs {
+		if method != "provider list" && language != "nl-NL" {
+			t.Errorf("%s requested in %q, want nl-NL", method, language)
 		}
 	}
 }

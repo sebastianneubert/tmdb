@@ -16,6 +16,7 @@ import (
 
 const (
 	apiKeyName        = "TMDB_API_KEY"
+	regionName        = "REGION"
 	apiKeyPlaceholder = "your_api_key_here"
 )
 
@@ -199,7 +200,11 @@ func askSetting(in *bufio.Reader, out io.Writer, key, def string, help []string,
 			continue
 		}
 		if answer != "" {
-			if err := validateLike(def, answer); err != nil {
+			err := validateLike(def, answer)
+			if key == regionName {
+				err = CheckRegion(answer)
+			}
+			if err != nil {
 				fmt.Fprintln(out, err)
 				continue
 			}

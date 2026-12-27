@@ -467,7 +467,7 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 
 func TestMissingAPIKeyIsReported(t *testing.T) {
 	// no key, and the real client factory
-	finish := withState(t, config.Config{}, nil)
+	finish := withState(t, config.Config{Region: "DE"}, nil)
 	err := commands.RunCommand([]string{"genres"})
 	finish()
 
