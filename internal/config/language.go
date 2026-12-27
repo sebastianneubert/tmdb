@@ -7,7 +7,9 @@ import "strings"
 //
 // Regional variants like de-AT or en-GB are not used on purpose: TMDb has few translations
 // for them and does not fall back to the main language, so many movies would come back with
-// an empty description. Regions that share a language use the main variant instead.
+// an empty description (62% of 104 well-known movies for de-AT). The texts that do exist hardly
+// differ, and en-GB, en-CA and en-AU equal en-US. Regions that share a language use the main
+// variant instead. es-MX is the exception: it is complete and has its own titles.
 var regionLanguages = map[string]string{
 	"DE": "de-DE", "AT": "de-DE", "CH": "de-DE",
 	"US": "en-US", "GB": "en-US", "CA": "en-US", "AU": "en-US", "NZ": "en-US", "IE": "en-US",

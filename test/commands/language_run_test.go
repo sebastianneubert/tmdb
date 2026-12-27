@@ -200,3 +200,90 @@ func TestOnlyProvidersOfTheRegionCount(t *testing.T) {
 		}
 	}
 }
+
+func TestGenresCommandUsesTheRegionOfTheFlag(t *testing.T) {
+	for want, args := range map[string][]string{
+		"en-US": {"--region", "us"},
+		"fr-FR": {"-r", "FR"},
+		"ja-JP": {"--region", "FR", "--language", "ja-JP"}, // --language wins
+	} {
+		fake := genreFixture()
+		run(t, fake, append([]string{"genres"}, args...)...)
+		if got := strings.Join(fake.genreCalls, ","); got != want {
+			t.Errorf("genres %v: requested %q, want %q", args, got, want)
+		}
+	}
+}
+
+// namelessGenres is genreFixture for a language without genre names, like no-NO. Genre 99 has
+// no English name either.
+func namelessGenres() *fakeClient {
+	fake := genreFixture()
+	fake.genres = []models.Genre{{ID: 80}, {ID: 18}, {ID: 99}}
+	return fake
+}
+
+func TestGenresWithoutNamesAreShownInEnglish(t *testing.T) {
+	out := run(t, namelessGenres(), "genres", "--region", "NO")
+	for _, want := range []string{"2 genres", "Crime", "Drama", `--genre "Crime"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is missing:\n%s", want, out)
+		}
+	}
+
+	out = run(t, namelessGenres(), "top")
+	if !strings.Contains(out, "votes · Crime\n") || !strings.Contains(out, "votes · Drama\n") {
+		t.Errorf("expected the English genres of the movies:\n%s", out)
+	}
+}
+
+// An empty name must not be mistaken for the empty --genre.
+func TestGenresWithoutNamesDoNotFilter(t *testing.T) {
+	for _, cmd := range []string{"top", "popular"} {
+		fake := namelessGenres()
+		run(t, fake, cmd)
+		if got := fake.queries[0].GenreID; got != 0 {
+			t.Errorf("%s: filtered by genre %d without --genre", cmd, got)
+		}
+	}
+	fake := namelessGenres()
+	run(t, fake, "top", "--genre", "crime")
+	if got := fake.queries[0].GenreID; got != 80 {
+		t.Errorf("--genre crime: filtered by %d, want 80", got)
+	}
+}
+
+// The English list is needed for the missing names and for --genre, but only requested once.
+func TestEnglishGenresAreRequestedOnlyOnce(t *testing.T) {
+	fake := namelessGenres()
+	run(t, fake, "top", "--region", "NO", "--genre", "Crime")
+	if got := strings.Join(fake.genreCalls, ","); got != "no-NO,en-US" {
+		t.Errorf("genre requests = %q, want no-NO,en-US", got)
+	}
+
+	fake = namelessGenres()
+	runFails(t, fake, "top", "--region", "NO", "--genre", "Westren")
+	if got := strings.Join(fake.genreCalls, ","); got != "no-NO,en-US" {
+		t.Errorf("unknown genre: requests = %q, want no-NO,en-US", got)
+	}
+}
+
+func TestMissingDescriptionIsShownInEnglish(t *testing.T) {
+	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "Solo Star"}, {"shows"}} {
+		fake := genreFixture()
+		fake.english = "English text."
+		fake.movies = fake.movies[:1]
+		fake.actors = []models.Actor{{ID: 7, Name: "Solo Star"}}
+		fake.cast = fake.movies
+		fake.shows = []models.Show{{ID: 1, Name: "Serie", VoteAverage: 9, VoteCount: 5000}}
+
+		if out := run(t, fake, args...); !strings.Contains(out, "English text.") {
+			t.Errorf("%v: expected the English description:\n%s", args, out)
+		}
+
+		fake.movies[0].Overview, fake.shows[0].Overview = "Lokaler Text.", "Lokaler Text."
+		if out := run(t, fake, args...); strings.Contains(out, "English text.") || !strings.Contains(out, "Lokaler Text.") {
+			t.Errorf("%v: the description of the region comes first:\n%s", args, out)
+		}
+	}
+}
