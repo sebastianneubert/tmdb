@@ -1,7 +1,6 @@
 package processor_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -9,29 +8,28 @@ import (
 	"github.com/sebastianneubert/tmdb/internal/processor"
 )
 
-// ageLookupFromMap builds a lookup that returns the given ages. Movies that are
-// not in the map have no age rating; movies mapped to -1 make the lookup fail.
-func ageLookupFromMap(ages map[int]int) processor.AgeLookupFunc {
-	return func(movieID int) (int, bool, error) {
-		age, ok := ages[movieID]
-		if !ok {
-			return 0, false, nil
-		}
-		if age < 0 {
-			return 0, false, errors.New("lookup failed")
-		}
-		return age, true, nil
+// ratedMovies returns a client for movies with the given certifications ("" = no age rating).
+func ratedMovies(certifications map[int]string) *bundleClient {
+	c := &bundleClient{bundles: map[int]*models.MovieBundle{}}
+	for id, certification := range certifications {
+		c.bundles[id] = bundle(id, certification)
 	}
+	return c
 }
+
+var netflixOnly = map[string]bool{"netflix": true}
 
 func runWithAgeFilter(t *testing.T, filter *processor.AgeFilter) []int {
 	t.Helper()
 
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-		MinRating: 7.0,
-		MinVotes:  100,
-		Region:    "DE",
-		AgeFilter: filter,
+	// movie 5 is missing: its request fails
+	client := ratedMovies(map[int]string{1: "6", 2: "12", 3: "16", 4: ""})
+	mp := processor.NewMovieProcessor(client, processor.FilterConfig{
+		MinRating:        7.0,
+		MinVotes:         100,
+		Region:           "DE",
+		DesiredProviders: netflixOnly,
+		AgeFilter:        filter,
 	})
 
 	var shown []int
@@ -45,12 +43,12 @@ func runWithAgeFilter(t *testing.T, filter *processor.AgeFilter) []int {
 					{ID: 2, Title: "FSK 12", VoteAverage: 8, VoteCount: 1000},
 					{ID: 3, Title: "FSK 16", VoteAverage: 8, VoteCount: 1000},
 					{ID: 4, Title: "Unrated", VoteAverage: 8, VoteCount: 1000},
-					{ID: 5, Title: "Lookup error", VoteAverage: 8, VoteCount: 1000},
-					{ID: 6, Title: "Low rating, never looked up", VoteAverage: 5, VoteCount: 1000},
+					{ID: 5, Title: "Request fails", VoteAverage: 8, VoteCount: 1000},
+					{ID: 6, Title: "Low rating, never requested", VoteAverage: 5, VoteCount: 1000},
 				},
 			}, nil
 		},
-		func(movie *models.Movie, providers []string, genres []string) error {
+		func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 			shown = append(shown, movie.ID)
 			return nil
 		},
@@ -75,18 +73,14 @@ func equalInts(a, b []int) bool {
 
 func TestProcessorWithoutAgeFilterShowsAllMovies(t *testing.T) {
 	shown := runWithAgeFilter(t, nil)
-	want := []int{1, 2, 3, 4, 5}
+	want := []int{1, 2, 3, 4}
 	if !equalInts(shown, want) {
 		t.Errorf("shown = %v, want %v", shown, want)
 	}
 }
 
 func TestProcessorAgeFilterHidesOlderAndUnrated(t *testing.T) {
-	filter := &processor.AgeFilter{
-		MaxAge: 12,
-		Region: "DE",
-		Lookup: ageLookupFromMap(map[int]int{1: 6, 2: 12, 3: 16, 5: -1}),
-	}
+	filter := processor.NewAgeFilter("DE", 12, false)
 
 	shown := runWithAgeFilter(t, filter)
 	want := []int{1, 2}
@@ -98,21 +92,16 @@ func TestProcessorAgeFilterHidesOlderAndUnrated(t *testing.T) {
 	if !strings.Contains(summary, "1 hidden as too old") {
 		t.Errorf("summary %q should report 1 movie as too old", summary)
 	}
-	if !strings.Contains(summary, "2 hidden without age rating") {
-		t.Errorf("summary %q should report 2 movies without age rating (unrated + failed lookup)", summary)
+	if !strings.Contains(summary, "1 hidden without age rating") {
+		t.Errorf("summary %q should report 1 movie without age rating", summary)
 	}
 }
 
 func TestProcessorAgeFilterIncludeUnrated(t *testing.T) {
-	filter := &processor.AgeFilter{
-		MaxAge:         12,
-		IncludeUnrated: true,
-		Region:         "DE",
-		Lookup:         ageLookupFromMap(map[int]int{1: 6, 2: 12, 3: 16, 5: -1}),
-	}
+	filter := processor.NewAgeFilter("DE", 12, true)
 
 	shown := runWithAgeFilter(t, filter)
-	want := []int{1, 2, 4, 5}
+	want := []int{1, 2, 4}
 	if !equalInts(shown, want) {
 		t.Errorf("shown = %v, want %v", shown, want)
 	}
@@ -123,19 +112,14 @@ func TestProcessorAgeFilterIncludeUnrated(t *testing.T) {
 }
 
 func TestAgeFilterAgeLabel(t *testing.T) {
-	filter := &processor.AgeFilter{
-		MaxAge:         12,
-		IncludeUnrated: true,
-		Region:         "DE",
-		Lookup:         ageLookupFromMap(map[int]int{1: 0, 2: 12, 3: 16, 5: -1}),
-	}
+	filter := processor.NewAgeFilter("DE", 12, true)
 
 	if label := filter.AgeLabel(2); label != "" {
-		t.Errorf("label before lookup = %q, want empty", label)
+		t.Errorf("label before the check = %q, want empty", label)
 	}
 
-	for _, id := range []int{1, 2, 3, 4, 5} {
-		filter.Allows(id)
+	for id, certification := range map[int]string{1: "0", 2: "12", 3: "16", 4: ""} {
+		filter.Allows(bundle(id, certification))
 	}
 
 	tests := []struct {
@@ -146,8 +130,7 @@ func TestAgeFilterAgeLabel(t *testing.T) {
 		{2, "12+"},
 		{3, "16+"}, // too old to be shown, but the age is known
 		{4, ""},    // no age rating
-		{5, ""},    // failed lookup
-		{99, ""},   // never looked up
+		{99, ""},   // never checked
 	}
 	for _, tt := range tests {
 		if got := filter.AgeLabel(tt.movieID); got != tt.want {
@@ -157,18 +140,15 @@ func TestAgeFilterAgeLabel(t *testing.T) {
 }
 
 func TestProcessorPassesAgeToCallback(t *testing.T) {
-	filter := &processor.AgeFilter{
-		MaxAge:         12,
-		IncludeUnrated: true,
-		Region:         "DE",
-		Lookup:         ageLookupFromMap(map[int]int{1: 6, 2: 12, 3: 16}),
-	}
+	filter := processor.NewAgeFilter("DE", 12, true)
 
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-		MinRating: 7.0,
-		MinVotes:  100,
-		Region:    "DE",
-		AgeFilter: filter,
+	client := ratedMovies(map[int]string{1: "6", 2: "12", 3: "16", 4: ""})
+	mp := processor.NewMovieProcessor(client, processor.FilterConfig{
+		MinRating:        7.0,
+		MinVotes:         100,
+		Region:           "DE",
+		DesiredProviders: netflixOnly,
+		AgeFilter:        filter,
 	})
 
 	labels := map[int]string{}
@@ -185,7 +165,7 @@ func TestProcessorPassesAgeToCallback(t *testing.T) {
 				},
 			}, nil
 		},
-		func(movie *models.Movie, providers []string, genres []string) error {
+		func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 			labels[movie.ID] = filter.AgeLabel(movie.ID)
 			return nil
 		},
@@ -215,7 +195,7 @@ func TestAgeFilterNilIsSafe(t *testing.T) {
 	if filter.Enabled() {
 		t.Error("nil filter must not be enabled")
 	}
-	if !filter.Allows(1) {
+	if !filter.Allows(bundle(1, "18")) {
 		t.Error("nil filter must allow every movie")
 	}
 	if filter.Summary() != "" {
@@ -224,7 +204,7 @@ func TestAgeFilterNilIsSafe(t *testing.T) {
 }
 
 func TestNewAgeFilterIsNilWhenOff(t *testing.T) {
-	if f := processor.NewAgeFilter(nil, "DE", 0, false); f != nil {
+	if f := processor.NewAgeFilter("DE", 0, false); f != nil {
 		t.Errorf("expected nil filter for maxAge 0, got %+v", f)
 	}
 }

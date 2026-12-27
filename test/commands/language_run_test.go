@@ -2,6 +2,7 @@ package commands
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -59,12 +60,9 @@ func TestGenreFlagWhenTheGenreRequestFails(t *testing.T) {
 
 func TestRegionIsCaseInsensitive(t *testing.T) {
 	for method, args := range map[string][]string{
-		"providers":      {"top"},
-		"show providers": {"shows"},
-		"provider list":  {"providers"},
+		"provider list": {"providers"},
 	} {
 		fake := genreFixture()
-		fake.shows = []models.Show{{ID: 1, Name: "Show", VoteAverage: 9, VoteCount: 5000}}
 		run(t, fake, append(args, "--region", "us")...)
 		if got := fake.langs[method]; got != "US" {
 			t.Errorf("%v: region %q, want US", args, got)
@@ -74,9 +72,12 @@ func TestRegionIsCaseInsensitive(t *testing.T) {
 	fake := genreFixture()
 	fake.actors = []models.Actor{{ID: 7, Name: "Solo Star"}}
 	fake.cast = fake.movies
-	run(t, fake, "actor", "Solo", "--region", "us")
-	if got := fake.langs["providers"]; got != "US" {
-		t.Errorf("actor: region %q, want US", got)
+	fake.shows = []models.Show{{ID: 1, Name: "Krimi Film", VoteAverage: 9, VoteCount: 5000}}
+	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "Solo"}, {"shows"}} {
+		// the fake knows the providers of "US", not of "us"
+		if out := run(t, fake, append(args, "--region", "us")...); !strings.Contains(out, "Krimi Film") {
+			t.Errorf("%v: no providers found for the region:\n%s", args, out)
+		}
 	}
 }
 
@@ -85,7 +86,7 @@ func TestRegionalTitleIsRequestedInTheRegionLanguage(t *testing.T) {
 		for _, cmd := range []string{"top", "popular"} {
 			fake := genreFixture()
 			run(t, fake, cmd, "--region", region)
-			if got := fake.langs["title"]; got != want {
+			if got := fake.langs["bundle"]; got != want {
 				t.Errorf("%s --region %s: title requested in %q, want %q", cmd, region, got, want)
 			}
 		}
@@ -163,5 +164,39 @@ func TestGenresCommandDefaultsToTheRegionLanguage(t *testing.T) {
 	run(t, fake, "genres", "--language", "en-US")
 	if fake.langs["genres"] != "en-US" {
 		t.Errorf("--language was ignored: %q", fake.langs["genres"])
+	}
+}
+
+// Everything about a movie comes with one request, also with the age filter and with -v.
+func TestOneRequestPerCheckedMovie(t *testing.T) {
+	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x", "-v"}, {"actor", "Solo Star", "-v"}} {
+		fake := genreFixture()
+		fake.movies = append(fake.movies, movie(3, "Elsewhere", 8.0, 5000))
+		fake.actors = []models.Actor{{ID: 7, Name: "Solo Star"}}
+		fake.cast = fake.movies
+		fake.releases = map[int]string{1: "6", 2: "18"}
+
+		run(t, fake, append(args, "--max-age", "12")...)
+		if want := []int{1, 2, 3}; !reflect.DeepEqual(fake.bundleCalls, want) {
+			t.Errorf("%v: requests for %v, want %v", args, fake.bundleCalls, want)
+		}
+	}
+}
+
+// The details contain the providers of all regions, only those of --region count.
+func TestOnlyProvidersOfTheRegionCount(t *testing.T) {
+	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "Solo Star"}, {"shows"}} {
+		fake := genreFixture()
+		fake.onlyIn = "US"
+		fake.actors = []models.Actor{{ID: 7, Name: "Solo Star"}}
+		fake.cast = fake.movies
+		fake.shows = []models.Show{{ID: 1, Name: "Krimi Film", VoteAverage: 9, VoteCount: 5000}}
+
+		if out := run(t, fake, append(args, "--region", "US")...); !strings.Contains(out, "Krimi Film") {
+			t.Errorf("%v: available in US, but not shown:\n%s", args, out)
+		}
+		if out := run(t, fake, append(args, "--region", "DE")...); strings.Contains(out, "Krimi Film") {
+			t.Errorf("%v: only available in US, but shown for DE:\n%s", args, out)
+		}
 	}
 }

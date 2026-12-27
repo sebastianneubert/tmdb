@@ -22,20 +22,20 @@ type FilterConfig struct {
 	AgeFilter *AgeFilter
 }
 
-// ProviderClient is the part of the TMDb API the processor needs.
-type ProviderClient interface {
-	GetWatchProviders(movieID int, region string) (models.RegionProviders, error)
+// BundleClient is the part of the TMDb API the processor needs.
+type BundleClient interface {
+	GetMovieBundle(movieID int, language string) (*models.MovieBundle, error)
 }
 
 // MovieProcessor handles fetching, filtering, and processing movies
 type MovieProcessor struct {
-	client ProviderClient
+	client BundleClient
 	config FilterConfig
 }
 
 // NewMovieProcessor creates a new MovieProcessor instance
 // A nil client skips the streaming availability check.
-func NewMovieProcessor(client ProviderClient, config FilterConfig) *MovieProcessor {
+func NewMovieProcessor(client BundleClient, config FilterConfig) *MovieProcessor {
 	return &MovieProcessor{
 		client: client,
 		config: config,
@@ -43,8 +43,8 @@ func NewMovieProcessor(client ProviderClient, config FilterConfig) *MovieProcess
 }
 
 // ProcessMovieFunc is the callback function type for processing each movie that passes filters
-// It receives the filtered movie, available providers, and genre names
-type ProcessMovieFunc func(*models.Movie, []string, []string) error
+// It receives the filtered movie, its details, available providers, and genre names
+type ProcessMovieFunc func(*models.Movie, *models.MovieBundle, []string, []string) error
 
 // FetchFunc is the callback function type for fetching a page of movies from the API
 type FetchFunc func(page int) (*models.DiscoverResponse, error)
@@ -84,27 +84,26 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 				continue
 			}
 
-			// Check streaming availability. If no client is provided (e.g. in tests),
+			// Check streaming availability. This needs a request, so it only runs for movies
+			// that passed the filters above. If no client is provided (e.g. in tests),
 			// assume availability so tests can focus on filtering logic.
 			var availableProviders []string
-			var isAvailable bool
-			if mp.client == nil {
-				availableProviders = []string{}
-				isAvailable = true
-			} else {
-				providerData, err := mp.client.GetWatchProviders(movie.ID, mp.config.Region)
+			bundle := &models.MovieBundle{ID: movie.ID}
+			if mp.client != nil {
+				bundle, err = mp.client.GetMovieBundle(movie.ID, config.LanguageForRegion(mp.config.Region))
 				if err != nil {
 					continue
 				}
-				availableProviders, isAvailable = filters.CheckAvailability(providerData, mp.config.DesiredProviders)
+				var isAvailable bool
+				availableProviders, isAvailable = filters.CheckAvailability(bundle.WatchProviders.Results[mp.config.Region], mp.config.DesiredProviders)
 				if !isAvailable {
 					continue
 				}
 			}
 
-			// Apply age filter last: it costs one extra API call per movie,
-			// so only movies that passed all other filters are looked up.
-			if !mp.config.AgeFilter.Allows(movie.ID) {
+			// Apply the age filter last, so that its summary only counts movies that
+			// would have been shown without it.
+			if !mp.config.AgeFilter.Allows(bundle) {
 				continue
 			}
 
@@ -113,7 +112,7 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 			genreNames := filters.GetGenreNames(movie.GenreIDs, mp.config.GenreList)
 
 			// Call the processing function with filtered results
-			if err := processFunc(&movie, availableProviders, genreNames); err != nil {
+			if err := processFunc(&movie, bundle, availableProviders, genreNames); err != nil {
 				continue
 			}
 		}

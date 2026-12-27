@@ -56,7 +56,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	ageFilter := processor.NewAgeFilter(client, finalRegion, maxAge, includeUnrated)
+	ageFilter := processor.NewAgeFilter(finalRegion, maxAge, includeUnrated)
 
 	display.PrintHeader(display.SearchInfo{
 		Icon:           "🔍",
@@ -81,7 +81,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	fetcher := display.NewDetailsFetcher(client, finalRegion, genreList)
 	resultsFound := 0
 	filter := &movieFilter{
 		client:           client,
@@ -101,7 +100,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 		display.Status("Filtering %d/%d…", i+1, len(searchResp.Results))
 		m := movie
-		availableProviders, ok := filter.allows(&m)
+		details, availableProviders, ok := filter.allows(&m)
 		if !ok {
 			continue
 		}
@@ -110,7 +109,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		resultsFound++
 
 		genreNames := filters.GetGenreNames(m.GenreIDs, genreList)
-		movieDisplay := fetcher.BuildMovieDisplaySimple(resultsFound, &m, availableProviders, genreNames)
+		movieDisplay := display.NewMovieDisplay(resultsFound, &m, details, availableProviders, genreNames)
 		movieDisplay.AgeRating = ageFilter.AgeLabel(m.ID)
 		display.DisplayMovie(movieDisplay)
 	}

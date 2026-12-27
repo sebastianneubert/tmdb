@@ -18,10 +18,6 @@ type ShowDiscoverResponse struct {
 	TotalResults int    `json:"total_results"`
 }
 
-type ShowDetails struct {
-	Name string `json:"name"`
-}
-
 type ShowExternalIDs struct {
 	ID     int    `json:"id"`
 	ImdbID string `json:"imdb_id"`

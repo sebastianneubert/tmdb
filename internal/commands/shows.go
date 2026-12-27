@@ -65,19 +65,18 @@ func runShows(cmd *cobra.Command, args []string) error {
 				continue
 			}
 
-			providerData, err := client.GetShowWatchProviders(show.ID, finalRegion)
+			details, err := client.GetShowBundle(show.ID, config.LanguageForRegion(finalRegion))
 			if err != nil {
 				continue
 			}
 
-			availableProviders, isAvailable := filters.CheckAvailability(providerData, desiredProviders)
+			availableProviders, isAvailable := filters.CheckAvailability(details.WatchProviders.Results[finalRegion], desiredProviders)
 			if !isAvailable {
 				continue
 			}
 
 			resultsFound++
-			externalIDs, _ := client.GetShowExternalIDs(show.ID)
-			englishTitle, _ := client.GetShowEnglishTitle(show.ID)
+			englishTitle := details.EnglishTitle()
 			if englishTitle == "" {
 				englishTitle = show.OriginalName
 			}
@@ -91,8 +90,8 @@ func runShows(cmd *cobra.Command, args []string) error {
 				Votes:        show.VoteCount,
 				Providers:    availableProviders,
 				TmdbID:       show.ID,
-				ImdbID:       externalIDs.ImdbID,
-				TvdbID:       externalIDs.TvdbID,
+				ImdbID:       details.ExternalIDs.ImdbID,
+				TvdbID:       details.ExternalIDs.TvdbID,
 				Overview:     show.Overview,
 			})
 		}

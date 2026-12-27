@@ -108,8 +108,7 @@ tmdb search hecke -v --min-rating 6
 ```
 ![Seven movies that were filtered out, each with rating, votes, the reasons and where it is available](docs/filtered-out.png)
 
-In the summary every movie counts once, with the first reason. `-v` needs up to one extra API request per listed movie
-(two with `--max-age`).
+In the summary every movie counts once, with the first reason. `-v` needs up to one extra API request per listed movie.
 
 ## Age Rating Filter
 
@@ -127,7 +126,7 @@ In the summary every movie counts once, with the first reason. `-v` needs up to 
 - While the filter is active, every listed movie shows its age rating (e.g. `age 12+`) if one is known.
 - Movies without an age rating in that region are hidden as well. Use `--include-unrated` (or `INCLUDE_UNRATED=true`) to show them anyway.
 - Non-numeric ratings are mapped to ages: `G`/`U` = 0, `PG` = 10, `PG-13` = 13, `R` = 17, `NC-17` = 18.
-- `--max-age 0` (the default) switches the filter off. The filter needs one extra API request per movie that passed all other filters.
+- `--max-age 0` (the default) switches the filter off.
 
 ## Actor Command - Multiple Results
 

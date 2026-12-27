@@ -22,10 +22,6 @@ type DiscoverResponse struct {
 	TotalResults int     `json:"total_results"`
 }
 
-type MovieDetails struct {
-	Title string `json:"title"`
-}
-
 type ExternalIDs struct {
 	ID     int    `json:"id"`
 	ImdbID string `json:"imdb_id"`

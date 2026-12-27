@@ -112,7 +112,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
-	ageFilter := processor.NewAgeFilter(client, finalRegion, finalMaxAge, finalIncludeUnrated)
+	ageFilter := processor.NewAgeFilter(finalRegion, finalMaxAge, finalIncludeUnrated)
 
 	// Fetch genres for filtering
 	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), actorGenre)
@@ -269,42 +269,16 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 
 	for i, movie := range credits.Cast {
 		display.Status("Filtering %d/%d…", i+1, len(credits.Cast))
-		availableProviders, ok := filter.allows(&movie)
+		details, availableProviders, ok := filter.allows(&movie)
 		if !ok {
 			continue
 		}
 
 		resultsFound++
-		externalIDs, _ := client.GetExternalIDs(movie.ID)
-		englishTitle, _ := client.GetEnglishTitle(movie.ID)
-		if englishTitle == "" {
-			englishTitle = movie.OriginalTitle
-		}
-
-		// Get region-specific title (e.g., DE -> de-DE)
-		languageCode := config.LanguageForRegion(finalRegion)
-		regionalTitle, _ := client.GetRegionalTitle(movie.ID, languageCode)
-		if regionalTitle == "" {
-			regionalTitle = movie.Title
-		}
-
 		genreNames := filters.GetGenreNames(movie.GenreIDs, genreList)
-
-		display.DisplayMovie(display.MovieDisplay{
-			Number:       resultsFound,
-			Title:        regionalTitle,
-			EnglishTitle: englishTitle,
-			Year:         movie.GetYear(),
-			Rating:       movie.VoteAverage,
-			Votes:        movie.VoteCount,
-			Providers:    availableProviders,
-			TmdbID:       movie.ID,
-			ImdbID:       externalIDs.ImdbID,
-			Overview:     movie.Overview,
-			Character:    movie.Character,
-			Genres:       genreNames,
-			AgeRating:    ageFilter.AgeLabel(movie.ID),
-		})
+		movieDisplay := display.NewMovieDisplay(resultsFound, &movie, details, availableProviders, genreNames)
+		movieDisplay.AgeRating = ageFilter.AgeLabel(movie.ID)
+		display.DisplayMovie(movieDisplay)
 
 		if resultsFound >= config.MaxResultsToDisplay {
 			break
