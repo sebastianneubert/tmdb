@@ -135,5 +135,5 @@ The index corresponds to the order shown in the search results (1-based indexing
 
 - [ ] caching of API responses to reduce load times and API calls
 - [ ] "fomo" command. List movies leaving streaming services soon.
-- [ ] generate .env file with setup command (interactive shell)
+- [x] generate .env file with setup command (`tmdb init`)
 - [x] list possible streaming services
