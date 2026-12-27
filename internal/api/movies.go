@@ -155,21 +155,3 @@ func (c *Client) GetGenres(language string) (*models.GenreListResponse, error) {
 
 	return &response, nil
 }
-
-func (c *Client) GetMovieDetails(movieID int, language string) (*models.Movie, error) {
-	apiPath := fmt.Sprintf("/movie/%d", movieID)
-	params := url.Values{}
-	params.Set("language", language)
-
-	req, err := c.createRequest(apiPath, params)
-	if err != nil {
-		return nil, err
-	}
-
-	var movie models.Movie
-	if err := c.doRequest(req, &movie); err != nil {
-		return nil, err
-	}
-
-	return &movie, nil
-}

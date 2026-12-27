@@ -119,16 +119,10 @@ func TestMovieBundleNeedsOneRequest(t *testing.T) {
 	}
 }
 
-func TestMovieDetailEndpoints(t *testing.T) {
+func TestGenreEndpoint(t *testing.T) {
 	_, c := newFake(t, map[string]string{
-		"/movie/7":          `{"id":7,"title":"Titel","genres":[{"id":1,"name":"Drama"}]}`,
 		"/genre/movie/list": `{"genres":[{"id":1,"name":"Drama"}]}`,
 	})
-
-	m, err := c.GetMovieDetails(7, "en-US")
-	if err != nil || m.ID != 7 || len(m.Genres) != 1 {
-		t.Fatalf("details: %+v %v", m, err)
-	}
 
 	g, err := c.GetGenres("en-US")
 	if err != nil || len(g.Genres) != 1 {
@@ -144,7 +138,6 @@ func TestEndpointErrorsArePropagated(t *testing.T) {
 		"popular":      func() error { _, e := c.GetPopularMovies(1, "en"); return e },
 		"byYear":       func() error { _, e := c.GetTopRatedMoviesByYear(1, "en", 2000, 1); return e },
 		"bundle":       func() error { _, e := c.GetMovieBundle(1, "en"); return e },
-		"details":      func() error { _, e := c.GetMovieDetails(1, "en"); return e },
 		"genres":       func() error { _, e := c.GetGenres("en"); return e },
 		"search":       func() error { _, e := c.SearchMovie("x", "en", "DE"); return e },
 		"providerList": func() error { _, e := c.GetWatchProviderList("DE"); return e },
