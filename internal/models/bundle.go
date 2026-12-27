@@ -36,9 +36,13 @@ type Translation struct {
 
 // TranslationData has a Title for movies and a Name for shows.
 type TranslationData struct {
-	Title string `json:"title"`
-	Name  string `json:"name"`
+	Title    string `json:"title"`
+	Name     string `json:"name"`
+	Overview string `json:"overview"`
 }
+
+// EnglishOverview returns the en-US description, or an empty one if there is none.
+func (r TranslationsResponse) EnglishOverview() string { return r.english().Overview }
 
 // english returns the en-US texts, or empty ones if there is no such translation.
 func (r TranslationsResponse) english() TranslationData {

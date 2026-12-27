@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,33 @@ import (
 // that the filter accepts the English genre names (Crime) as well as the local ones (Krimi).
 const englishLanguage = "en-US"
 
+// fetchGenres fetches the genre list in the given language. TMDb returns empty names for some
+// languages (no-NO), the English names are used for those. This costs one more request.
+func fetchGenres(client Client, language string) ([]models.Genre, error) {
+	resp, err := client.GetGenres(language)
+	if err != nil {
+		return nil, err
+	}
+	hasNoName := func(g models.Genre) bool { return g.Name == "" }
+	if !slices.ContainsFunc(resp.Genres, hasNoName) {
+		return resp.Genres, nil
+	}
+
+	english, err := client.GetGenres(englishLanguage)
+	if err != nil {
+		return nil, err
+	}
+	for i, genre := range resp.Genres {
+		if genre.Name != "" {
+			continue
+		}
+		if names := filters.GetGenreNames([]int{genre.ID}, english.Genres); len(names) > 0 {
+			resp.Genres[i].Name = names[0]
+		}
+	}
+	return slices.DeleteFunc(resp.Genres, hasNoName), nil
+}
+
 // loadGenres fetches the genre list from the TMDb API in the given language. It returns the
 // list (for display) and a map from lower-case genre name to ID (for --genre).
 //
@@ -21,12 +49,10 @@ const englishLanguage = "en-US"
 // same in every language. An error is returned if the filter is a name that is not known,
 // because no movie could ever match it.
 func loadGenres(client Client, language, genreFilter string) ([]models.Genre, map[string]int, error) {
-	var genres []models.Genre
 	genreMap := map[string]int{}
 
-	resp, err := client.GetGenres(language)
+	genres, err := fetchGenres(client, language)
 	if err == nil {
-		genres = resp.Genres
 		genreMap = filters.BuildGenreMap(genres)
 	}
 

@@ -27,10 +27,11 @@ type fakeClient struct {
 	shows     []models.Show
 	provList  []models.ProviderInfo // nil = only Netflix
 	queries   []models.DiscoverQuery
-	listErr   error // returned by DiscoverMovies and DiscoverShows only
-	failPage  int   // the page listErr is returned for (0 = all)
-	noCerts   bool  // DiscoverMovies finds nothing if the query has certifications
-	pageSize  int   // of DiscoverMovies and DiscoverShows (0 = everything on one page)
+	listErr   error  // returned by DiscoverMovies and DiscoverShows only
+	failPage  int    // the page listErr is returned for (0 = all)
+	english   string // English description of every movie and show
+	noCerts   bool   // DiscoverMovies finds nothing if the query has certifications
+	pageSize  int    // of DiscoverMovies and DiscoverShows (0 = everything on one page)
 
 	genreErr   error    // returned by GetGenres only
 	genreCalls []string // languages of all GetGenres calls
@@ -60,7 +61,7 @@ func (f *fakeClient) GetGenres(lang string) (*models.GenreListResponse, error) {
 	if lang == "en-US" && f.genresEN != nil {
 		return &models.GenreListResponse{Genres: f.genresEN}, nil
 	}
-	return &models.GenreListResponse{Genres: f.genres}, nil
+	return &models.GenreListResponse{Genres: append([]models.Genre(nil), f.genres...)}, nil
 }
 
 func (f *fakeClient) seen(method, language string) {
@@ -114,6 +115,7 @@ func (f *fakeClient) GetMovieBundle(id int, lang string) (*models.MovieBundle, e
 
 	b := &models.MovieBundle{ID: id, ExternalIDs: models.ExternalIDs{ImdbID: "tt000"}}
 	b.WatchProviders.Results = f.regions(id)
+	b.Translations = f.translations()
 	if cert, ok := f.releases[id]; ok {
 		b.ReleaseDates.Results = []models.CountryReleaseDates{{
 			ISO31661:     "DE",
@@ -156,7 +158,14 @@ func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, err
 	}
 	b := &models.ShowBundle{ID: id, ExternalIDs: models.ShowExternalIDs{ImdbID: "tt000", TvdbID: 1}}
 	b.WatchProviders.Results = f.regions(id)
+	b.Translations = f.translations()
 	return b, nil
+}
+
+func (f *fakeClient) translations() models.TranslationsResponse {
+	return models.TranslationsResponse{Translations: []models.Translation{
+		{ISO6391: "en", ISO31661: "US", Data: models.TranslationData{Overview: f.english}},
+	}}
 }
 
 func (f *fakeClient) detailError(id int) error {

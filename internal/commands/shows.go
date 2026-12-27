@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
@@ -113,7 +114,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 			TmdbID:       show.ID,
 			ImdbID:       details.ExternalIDs.ImdbID,
 			TvdbID:       details.ExternalIDs.TvdbID,
-			Overview:     show.Overview,
+			Overview:     cmp.Or(show.Overview, details.Translations.EnglishOverview()),
 		})
 	}
 

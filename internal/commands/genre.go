@@ -11,6 +11,7 @@ import (
 
 var (
 	genresLanguage string
+	genresRegion   string
 )
 
 var genresCmd = &cobra.Command{
@@ -21,12 +22,14 @@ Use genre IDs or names with --genre flag in other commands.
 
 Examples:
   tmdb genres
+  tmdb genres --region FR
   tmdb genres --language en-US`,
 	RunE: runGenres,
 }
 
 func init() {
-	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names (default: the language of your region, e.g. de-DE for DE)")
+	genresCmd.Flags().StringVarP(&genresRegion, "region", "r", config.DefaultRegion, "Show the genre names in the language of this region")
+	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names, overrides --region (default: the language of your region, e.g. de-DE for DE)")
 }
 
 func runGenres(cmd *cobra.Command, args []string) error {
@@ -41,26 +44,30 @@ func runGenres(cmd *cobra.Command, args []string) error {
 
 	language := genresLanguage
 	if language == "" {
-		language = config.LanguageForRegion(cfg.Region)
+		region := cfg.Region
+		if cmd.Flags().Changed("region") {
+			region = genresRegion
+		}
+		language = config.LanguageForRegion(region)
 	}
 
-	genreResp, err := client.GetGenres(language)
+	genres, err := fetchGenres(client, language)
 	if err != nil {
 		return fmt.Errorf("fetching genres: %w", err)
 	}
 
-	if len(genreResp.Genres) == 0 {
+	if len(genres) == 0 {
 		display.PrintNothingFound("No genres found")
 		return nil
 	}
 
 	// Sort genres by name
-	sort.Slice(genreResp.Genres, func(i, j int) bool {
-		return genreResp.Genres[i].Name < genreResp.Genres[j].Name
+	sort.Slice(genres, func(i, j int) bool {
+		return genres[i].Name < genres[j].Name
 	})
 
-	rows := make([]display.IDRow, len(genreResp.Genres))
-	for i, genre := range genreResp.Genres {
+	rows := make([]display.IDRow, len(genres))
+	for i, genre := range genres {
 		rows[i] = display.IDRow{Name: genre.Name, ID: genre.ID}
 	}
 	display.PrintListHeader("🎭", "Movie Genres", fmt.Sprintf("%d genres with their TMDb IDs", len(rows)))

@@ -105,14 +105,14 @@ func TestMovieBundleNeedsOneRequest(t *testing.T) {
 		"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Netflix"}]}}},
 		"external_ids":{"imdb_id":"tt0000007"},
 		"release_dates":{"results":[{"iso_3166_1":"DE","release_dates":[{"certification":"12","type":3}]}]},
-		"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"title":"Title"}}]}
+		"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"title":"Title","overview":"Text"}}]}
 	}`})
 
 	b, err := c.GetMovieBundle(7, "de-DE")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" {
+	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" || b.Translations.EnglishOverview() != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Netflix" {
@@ -222,7 +222,7 @@ func TestShowBundleNeedsOneRequest(t *testing.T) {
 			"id":3, "name":"Serie", "original_name":"Série",
 			"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Wow"}]}}},
 			"external_ids":{"imdb_id":"tt3","tvdb_id":33},
-			"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Series"}}]}
+			"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Series","overview":"Text"}}]}
 		}`,
 	})
 
@@ -230,7 +230,7 @@ func TestShowBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" {
+	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" || b.Translations.EnglishOverview() != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Wow" {
