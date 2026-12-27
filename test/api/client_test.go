@@ -158,3 +158,33 @@ func TestNoDebugOutputByDefault(t *testing.T) {
 		t.Errorf("expected no output without DEBUG, got %q", stderr)
 	}
 }
+
+func TestStatusErrorsAreShort(t *testing.T) {
+	tests := map[string]struct {
+		status int
+		body   string
+		want   string
+	}{
+		"TMDb message":                {429, `{"status_code":25,"status_message":"Your request count is over the limit.","success":false}`, "API returned status 429: Your request count is over the limit."},
+		"HTML page":                   {502, "<html>\n<body>Oops</body></html>", "API returned status 502: Bad Gateway"},
+		"empty body":                  {429, "", "API returned status 429: Too Many Requests"},
+		"unknown status":              {520, "<html>Web server is returning an unknown error</html>", "API returned status 520"},
+		"unknown status with message": {520, `{"status_message":"Try again later."}`, "API returned status 520: Try again later."},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+			c, err := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = c.GetPopularMovies(1, "en"); err == nil || err.Error() != tt.want {
+				t.Errorf("error %v, want %q", err, tt.want)
+			}
+		})
+	}
+}

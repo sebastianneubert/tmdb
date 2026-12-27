@@ -44,6 +44,8 @@ func runShows(cmd *cobra.Command, args []string) error {
 	})
 
 	resultsFound := 0
+	skipped := 0         // shows whose details could not be fetched
+	var skipReason error // why the first of them failed
 	for page := 1; page <= config.MaxPagesToSearch && resultsFound < config.MaxResultsToDisplay; page++ {
 		display.Status("Fetching page %d…", page)
 
@@ -67,6 +69,10 @@ func runShows(cmd *cobra.Command, args []string) error {
 
 			details, err := client.GetShowBundle(show.ID, config.LanguageForRegion(finalRegion))
 			if err != nil {
+				if skipped == 0 {
+					skipReason = err
+				}
+				skipped++
 				continue
 			}
 
@@ -102,6 +108,9 @@ func runShows(cmd *cobra.Command, args []string) error {
 	}
 
 	display.PrintResult(resultsFound, 0, "shows")
+	if skipped > 0 {
+		display.PrintSkipped(skipped, "shows", skipReason)
+	}
 
 	return nil
 }

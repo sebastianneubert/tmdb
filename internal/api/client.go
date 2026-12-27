@@ -90,7 +90,7 @@ func (c *Client) doRequest(req *http.Request, target interface{}) error {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(bodyBytes))
+		return statusError(resp.StatusCode, bodyBytes)
 	}
 
 	if err := json.Unmarshal(bodyBytes, target); err != nil {
@@ -98,6 +98,22 @@ func (c *Client) doRequest(req *http.Request, target interface{}) error {
 	}
 
 	return nil
+}
+
+// statusError describes a failed request with TMDb's explanation, or with the name of the status
+// if the body has none (e.g. the HTML page of a proxy). DEBUG shows the complete body.
+func statusError(status int, body []byte) error {
+	var response struct {
+		StatusMessage string `json:"status_message"`
+	}
+	message := http.StatusText(status)
+	if err := json.Unmarshal(body, &response); err == nil && response.StatusMessage != "" {
+		message = response.StatusMessage
+	}
+	if message == "" { // not a standard status, e.g. 520 to 527 of Cloudflare
+		return fmt.Errorf("API returned status %d", status)
+	}
+	return fmt.Errorf("API returned status %d: %s", status, message)
 }
 
 // debugDump prints the raw response to stderr so it does not pollute piped stdout.
