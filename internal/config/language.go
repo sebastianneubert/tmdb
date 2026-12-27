@@ -1,10 +1,6 @@
 package config
 
-import (
-	"fmt"
-	"regexp"
-	"strings"
-)
+import "strings"
 
 // regionLanguages maps a watch region to the TMDb language (ISO 639-1 plus ISO 3166-1) in
 // which titles and descriptions are requested for that region. Other regions get
@@ -60,15 +56,4 @@ func LanguageForRegion(region string) string {
 		return lang
 	}
 	return fallbackLanguage
-}
-
-var regionCode = regexp.MustCompile(`^[A-Za-z]{2}$`)
-
-// CheckRegion returns an error if the region does not have the form of a country code (DE).
-// It does not check whether TMDb knows the region.
-func CheckRegion(region string) error {
-	if !regionCode.MatchString(strings.TrimSpace(region)) {
-		return fmt.Errorf("invalid region %q, use a country code like DE", region)
-	}
-	return nil
 }

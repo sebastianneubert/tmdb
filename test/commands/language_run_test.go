@@ -298,6 +298,11 @@ func TestInvalidRegionIsAnError(t *testing.T) {
 		if !strings.Contains(msg, `invalid region "Germany"`) || !strings.Contains(msg, "like DE") {
 			t.Errorf("%v: unexpected error %q", args, msg)
 		}
+		for _, region := range []string{"UK", "XX"} { // two letters, but no country codes
+			if msg := runFails(t, fake, append(args, "--region", region)...); !strings.Contains(msg, "invalid region") {
+				t.Errorf("%v --region %s: unexpected error %q", args, region, msg)
+			}
+		}
 		if len(fake.langs) > 0 {
 			t.Errorf("%v: requests were sent: %v", args, fake.langs)
 		}
