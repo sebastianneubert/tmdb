@@ -22,6 +22,7 @@ type fakeClient struct {
 	genresEN  []models.Genre // returned for en-US; falls back to genres if nil
 	movies    []models.Movie
 	providers map[int]models.RegionProviders // movie ID -> providers (missing = no data)
+	onlyIn    string                         // region the providers are limited to (empty = all regions)
 	releases  map[int]string                 // movie ID -> certification in DE
 	shows     []models.Show
 	provList  []models.ProviderInfo
@@ -36,8 +37,8 @@ type fakeClient struct {
 
 	langs map[string]string // language or region the last call of a method used, by method name
 
-	providerCalls []int // movie IDs GetWatchProviders was called with
-	providerErr   error // returned by GetWatchProviders to simulate an API failure
+	bundleCalls []int // movie and show IDs the details were requested for
+	bundleErr   error // returned by GetMovieBundle and GetShowBundle to simulate an API failure
 
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
@@ -93,37 +94,22 @@ func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.Disco
 	return f.page(1), nil
 }
 
-func (f *fakeClient) GetWatchProviders(id int, region string) (models.RegionProviders, error) {
-	f.seen("providers", region)
-	f.providerCalls = append(f.providerCalls, id)
-	if f.providerErr != nil {
-		return models.RegionProviders{}, f.providerErr
+func (f *fakeClient) GetMovieBundle(id int, lang string) (*models.MovieBundle, error) {
+	f.seen("bundle", lang)
+	f.bundleCalls = append(f.bundleCalls, id)
+	if f.bundleErr != nil {
+		return nil, f.bundleErr
 	}
-	p, ok := f.providers[id]
-	if !ok {
-		return models.RegionProviders{}, models.ErrNoProviderData
-	}
-	return p, nil
-}
 
-func (f *fakeClient) GetReleaseDates(id int) (*models.ReleaseDatesResponse, error) {
-	cert, ok := f.releases[id]
-	if !ok {
-		return &models.ReleaseDatesResponse{}, nil
+	b := &models.MovieBundle{ID: id, ExternalIDs: models.ExternalIDs{ImdbID: "tt000"}}
+	b.WatchProviders.Results = f.regions(id)
+	if cert, ok := f.releases[id]; ok {
+		b.ReleaseDates.Results = []models.CountryReleaseDates{{
+			ISO31661:     "DE",
+			ReleaseDates: []models.ReleaseDateEntry{{Certification: cert, Type: 3}},
+		}}
 	}
-	return &models.ReleaseDatesResponse{Results: []models.CountryReleaseDates{{
-		ISO31661:     "DE",
-		ReleaseDates: []models.ReleaseDateEntry{{Certification: cert, Type: 3}},
-	}}}, nil
-}
-
-func (f *fakeClient) GetExternalIDs(id int) (models.ExternalIDs, error) {
-	return models.ExternalIDs{ID: id, ImdbID: "tt" + strings.Repeat("0", 3)}, nil
-}
-func (f *fakeClient) GetEnglishTitle(int) (string, error) { return "", nil }
-func (f *fakeClient) GetRegionalTitle(_ int, lang string) (string, error) {
-	f.seen("title", lang)
-	return "", nil
+	return b, nil
 }
 
 func (f *fakeClient) GetWatchProviderList(region string) (*models.ProviderListResponse, error) {
@@ -141,14 +127,28 @@ func (f *fakeClient) GetTopRatedShows(p int, lang string) (*models.ShowDiscoverR
 	}
 	return &models.ShowDiscoverResponse{Page: p, Results: f.shows, TotalPages: 1}, nil
 }
-func (f *fakeClient) GetShowWatchProviders(id int, region string) (models.RegionProviders, error) {
-	f.seen("show providers", region)
-	return f.providers[id], nil
+func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, error) {
+	f.seen("show bundle", lang)
+	f.bundleCalls = append(f.bundleCalls, id)
+	if f.bundleErr != nil {
+		return nil, f.bundleErr
+	}
+	b := &models.ShowBundle{ID: id, ExternalIDs: models.ShowExternalIDs{ImdbID: "tt000", TvdbID: 1}}
+	b.WatchProviders.Results = f.regions(id)
+	return b, nil
 }
-func (f *fakeClient) GetShowExternalIDs(int) (models.ShowExternalIDs, error) {
-	return models.ShowExternalIDs{}, nil
+
+// regions returns the providers of a movie or show for the regions the tests use.
+func (f *fakeClient) regions(id int) map[string]models.RegionProviders {
+	p, ok := f.providers[id]
+	if !ok {
+		return nil
+	}
+	if f.onlyIn != "" {
+		return map[string]models.RegionProviders{f.onlyIn: p}
+	}
+	return map[string]models.RegionProviders{"DE": p, "AT": p, "US": p, "BR": p}
 }
-func (f *fakeClient) GetShowEnglishTitle(int) (string, error) { return "", nil }
 
 func netflix() models.RegionProviders {
 	return models.RegionProviders{Flatrate: []models.Provider{{ProviderName: "Netflix"}}}
@@ -392,6 +392,12 @@ func TestShows(t *testing.T) {
 	if !strings.Contains(out, "✓ 1 match") {
 		t.Errorf("expected summary:\n%s", out)
 	}
+	if len(fake.bundleCalls) != 1 {
+		t.Errorf("expected one request for the only show that passes the rating filter, got %v", fake.bundleCalls)
+	}
+	if got := fake.langs["show bundle"]; got != "de-DE" {
+		t.Errorf("details requested in %q, want de-DE", got)
+	}
 }
 
 func TestGenresSortedByName(t *testing.T) {
@@ -469,7 +475,7 @@ func TestCommandsRequestTheLanguageOfTheRegion(t *testing.T) {
 	run(t, fake, "popular", "--region", "BR")
 	run(t, fake, "actor", "Solo Star", "--region", "BR")
 
-	for method, want := range map[string]string{"top": "pt-BR", "popular": "pt-BR", "credits": "pt-BR", "title": "pt-BR"} {
+	for method, want := range map[string]string{"top": "pt-BR", "popular": "pt-BR", "credits": "pt-BR", "bundle": "pt-BR"} {
 		if got := fake.langs[method]; got != want {
 			t.Errorf("%s asked for language %q, want %q", method, got, want)
 		}

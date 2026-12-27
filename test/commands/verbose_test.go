@@ -62,8 +62,8 @@ func TestHiddenMoviesAreSummarizedWithoutVerbose(t *testing.T) {
 		if strings.Contains(out, "Unknown Gem") {
 			t.Errorf("%v: hidden movies must only be listed with -v:\n%s", args, out)
 		}
-		if want := []int{1, 3}; !reflect.DeepEqual(fake.providerCalls, want) {
-			t.Errorf("%v: provider requests for %v, want only %v", args, fake.providerCalls, want)
+		if want := []int{1, 3}; !reflect.DeepEqual(fake.bundleCalls, want) {
+			t.Errorf("%v: detail requests for %v, want only %v", args, fake.bundleCalls, want)
 		}
 	}
 }
@@ -88,8 +88,8 @@ func TestVerboseListsHiddenMovies(t *testing.T) {
 		if strings.Contains(out, "Add -v") {
 			t.Errorf("%v: the hint makes no sense with -v:\n%s", args, out)
 		}
-		if len(fake.providerCalls) != 4 {
-			t.Errorf("%v: every movie should be looked up once, got %v", args, fake.providerCalls)
+		if len(fake.bundleCalls) != 4 {
+			t.Errorf("%v: every movie should be looked up once, got %v", args, fake.bundleCalls)
 		}
 	}
 }
@@ -117,8 +117,8 @@ func TestVerboseListIsLimited(t *testing.T) {
 	if !strings.Contains(out, "… and 5 more") {
 		t.Errorf("expected the number of the other movies:\n%s", out)
 	}
-	if len(fake.providerCalls) != 20 {
-		t.Errorf("only listed movies may be looked up, got %d requests", len(fake.providerCalls))
+	if len(fake.bundleCalls) != 20 {
+		t.Errorf("only listed movies may be looked up, got %d requests", len(fake.bundleCalls))
 	}
 }
 
@@ -158,7 +158,7 @@ func TestVerboseGenreReason(t *testing.T) {
 
 // A failed request must not look like "not on your providers".
 func TestFailedProviderLookupIsReported(t *testing.T) {
-	fake := &fakeClient{movies: []models.Movie{movie(1, "Some Film", 8.0, 5000)}, providerErr: errors.New("timeout")}
+	fake := &fakeClient{movies: []models.Movie{movie(1, "Some Film", 8.0, 5000)}, bundleErr: errors.New("timeout")}
 	out := run(t, fake, "search", "x", "-v")
 	if !strings.Contains(out, "availability unknown (request failed)") {
 		t.Errorf("expected the failed request in the summary:\n%s", out)

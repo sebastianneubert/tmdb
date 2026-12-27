@@ -67,76 +67,24 @@ func (c *Client) GetPopularMovies(page int, language string) (*models.DiscoverRe
 	return &response, nil
 }
 
-func (c *Client) GetWatchProviders(movieID int, region string) (models.RegionProviders, error) {
-	apiPath := fmt.Sprintf("/movie/%d/watch/providers", movieID)
-	req, err := c.createRequest(apiPath, url.Values{})
-	if err != nil {
-		return models.RegionProviders{}, err
-	}
+// GetMovieBundle returns the title of a movie in the given language together with its streaming
+// providers, external IDs, age certifications and translations in a single request.
+func (c *Client) GetMovieBundle(movieID int, language string) (*models.MovieBundle, error) {
+	params := url.Values{}
+	params.Set("language", language)
+	params.Set("append_to_response", "watch/providers,external_ids,release_dates,translations")
 
-	var response models.WatchProviderResponse
-	if err := c.doRequest(req, &response); err != nil {
-		return models.RegionProviders{}, err
-	}
-
-	if providers, ok := response.Results[region]; ok {
-		return providers, nil
-	}
-
-	return models.RegionProviders{}, fmt.Errorf("%w for region %s", models.ErrNoProviderData, region)
-}
-
-// GetReleaseDates returns the releases of a movie per country including their age certifications.
-func (c *Client) GetReleaseDates(movieID int) (*models.ReleaseDatesResponse, error) {
-	apiPath := fmt.Sprintf("/movie/%d/release_dates", movieID)
-	req, err := c.createRequest(apiPath, url.Values{})
+	req, err := c.createRequest(fmt.Sprintf("/movie/%d", movieID), params)
 	if err != nil {
 		return nil, err
 	}
 
-	var response models.ReleaseDatesResponse
+	var response models.MovieBundle
 	if err := c.doRequest(req, &response); err != nil {
 		return nil, err
 	}
 
 	return &response, nil
-}
-
-func (c *Client) GetExternalIDs(movieID int) (models.ExternalIDs, error) {
-	apiPath := fmt.Sprintf("/movie/%d/external_ids", movieID)
-	req, err := c.createRequest(apiPath, url.Values{})
-	if err != nil {
-		return models.ExternalIDs{}, err
-	}
-
-	var response models.ExternalIDs
-	if err := c.doRequest(req, &response); err != nil {
-		return models.ExternalIDs{}, err
-	}
-
-	return response, nil
-}
-
-func (c *Client) GetRegionalTitle(movieID int, language string) (string, error) {
-	apiPath := fmt.Sprintf("/movie/%d", movieID)
-	params := url.Values{}
-	params.Set("language", language)
-
-	req, err := c.createRequest(apiPath, params)
-	if err != nil {
-		return "", err
-	}
-
-	var response models.MovieDetails
-	if err := c.doRequest(req, &response); err != nil {
-		return "", err
-	}
-
-	return response.Title, nil
-}
-
-func (c *Client) GetEnglishTitle(movieID int) (string, error) {
-	return c.GetRegionalTitle(movieID, "en-US")
 }
 
 func (c *Client) SearchMovie(query string, language string, region string) (*models.DiscoverResponse, error) {
@@ -206,22 +154,4 @@ func (c *Client) GetGenres(language string) (*models.GenreListResponse, error) {
 	}
 
 	return &response, nil
-}
-
-func (c *Client) GetMovieDetails(movieID int, language string) (*models.Movie, error) {
-	apiPath := fmt.Sprintf("/movie/%d", movieID)
-	params := url.Values{}
-	params.Set("language", language)
-
-	req, err := c.createRequest(apiPath, params)
-	if err != nil {
-		return nil, err
-	}
-
-	var movie models.Movie
-	if err := c.doRequest(req, &movie); err != nil {
-		return nil, err
-	}
-
-	return &movie, nil
 }

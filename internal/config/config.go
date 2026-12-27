@@ -40,19 +40,14 @@ type Config struct {
 
 var AppConfig Config
 
-// InitOptions controls how Init treats the config file.
+// InitOptions controls how InitWith treats the config file.
 type InitOptions struct {
 	// Quiet suppresses all notices. Used for commands like completion and help, where
 	// extra output would get in the way of the shell.
 	Quiet bool
-	// AllowSetup lets Init offer to create the config file interactively if there is none.
+	// AllowSetup lets InitWith offer to create the config file interactively if there is none.
 	// It only asks if tmdb runs in a terminal.
 	AllowSetup bool
-}
-
-// Init loads the config without asking any questions.
-func Init() {
-	InitWith(InitOptions{})
 }
 
 // InitWith loads the config. The config file is searched in this order:

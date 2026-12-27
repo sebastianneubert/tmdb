@@ -82,45 +82,47 @@ func TestMovieListEndpoints(t *testing.T) {
 	}
 }
 
-func TestMovieDetailEndpoints(t *testing.T) {
+func TestMovieBundleNeedsOneRequest(t *testing.T) {
+	f, c := newFake(t, map[string]string{"/movie/7": `{
+		"id":7, "title":"Titel", "original_title":"Titre",
+		"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Netflix"}]}}},
+		"external_ids":{"imdb_id":"tt0000007"},
+		"release_dates":{"results":[{"iso_3166_1":"DE","release_dates":[{"certification":"12","type":3}]}]},
+		"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"title":"Title"}}]}
+	}`})
+
+	b, err := c.GetMovieBundle(7, "de-DE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" {
+		t.Errorf("titles: %+v", b)
+	}
+	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Netflix" {
+		t.Errorf("providers: %+v", b.WatchProviders)
+	}
+	if b.ExternalIDs.ImdbID != "tt0000007" {
+		t.Errorf("external ids: %+v", b.ExternalIDs)
+	}
+	if r := b.ReleaseDates.Results; len(r) != 1 || r[0].ReleaseDates[0].Certification != "12" {
+		t.Errorf("release dates: %+v", b.ReleaseDates)
+	}
+
+	if len(f.calls) != 1 {
+		t.Errorf("expected a single request, got %d", len(f.calls))
+	}
+	if got := f.lastQuery("language"); got != "de-DE" {
+		t.Errorf("language = %q", got)
+	}
+	if got := f.lastQuery("append_to_response"); got != "watch/providers,external_ids,release_dates,translations" {
+		t.Errorf("append_to_response = %q", got)
+	}
+}
+
+func TestGenreEndpoint(t *testing.T) {
 	_, c := newFake(t, map[string]string{
-		"/movie/7/watch/providers": `{"id":7,"results":{"DE":{"flatrate":[{"provider_name":"Netflix"}]}}}`,
-		"/movie/7/release_dates":   `{"id":7,"results":[{"iso_3166_1":"DE","release_dates":[{"certification":"12","type":3}]}]}`,
-		"/movie/7/external_ids":    `{"id":7,"imdb_id":"tt0000007"}`,
-		"/movie/7":                 `{"id":7,"title":"Titel","genres":[{"id":1,"name":"Drama"}]}`,
-		"/genre/movie/list":        `{"genres":[{"id":1,"name":"Drama"}]}`,
+		"/genre/movie/list": `{"genres":[{"id":1,"name":"Drama"}]}`,
 	})
-
-	p, err := c.GetWatchProviders(7, "DE")
-	if err != nil || len(p.Flatrate) != 1 || p.Flatrate[0].ProviderName != "Netflix" {
-		t.Fatalf("providers: %+v %v", p, err)
-	}
-	if _, err := c.GetWatchProviders(7, "FR"); err == nil {
-		t.Error("expected error for region without data")
-	}
-
-	rd, err := c.GetReleaseDates(7)
-	if err != nil || rd.Results[0].ReleaseDates[0].Certification != "12" {
-		t.Fatalf("release dates: %+v %v", rd, err)
-	}
-
-	ids, err := c.GetExternalIDs(7)
-	if err != nil || ids.ImdbID != "tt0000007" {
-		t.Fatalf("external ids: %+v %v", ids, err)
-	}
-
-	title, err := c.GetRegionalTitle(7, "de-DE")
-	if err != nil || title != "Titel" {
-		t.Fatalf("regional title: %q %v", title, err)
-	}
-	if title, err = c.GetEnglishTitle(7); err != nil || title != "Titel" {
-		t.Fatalf("english title: %q %v", title, err)
-	}
-
-	m, err := c.GetMovieDetails(7, "en-US")
-	if err != nil || m.ID != 7 || len(m.Genres) != 1 {
-		t.Fatalf("details: %+v %v", m, err)
-	}
 
 	g, err := c.GetGenres("en-US")
 	if err != nil || len(g.Genres) != 1 {
@@ -135,18 +137,12 @@ func TestEndpointErrorsArePropagated(t *testing.T) {
 		"top":          func() error { _, e := c.GetTopRatedMovies(1, "en"); return e },
 		"popular":      func() error { _, e := c.GetPopularMovies(1, "en"); return e },
 		"byYear":       func() error { _, e := c.GetTopRatedMoviesByYear(1, "en", 2000, 1); return e },
-		"providers":    func() error { _, e := c.GetWatchProviders(1, "DE"); return e },
-		"releaseDates": func() error { _, e := c.GetReleaseDates(1); return e },
-		"externalIDs":  func() error { _, e := c.GetExternalIDs(1); return e },
-		"title":        func() error { _, e := c.GetRegionalTitle(1, "en"); return e },
-		"details":      func() error { _, e := c.GetMovieDetails(1, "en"); return e },
+		"bundle":       func() error { _, e := c.GetMovieBundle(1, "en"); return e },
 		"genres":       func() error { _, e := c.GetGenres("en"); return e },
 		"search":       func() error { _, e := c.SearchMovie("x", "en", "DE"); return e },
 		"providerList": func() error { _, e := c.GetWatchProviderList("DE"); return e },
 		"topShows":     func() error { _, e := c.GetTopRatedShows(1, "en"); return e },
-		"showProv":     func() error { _, e := c.GetShowWatchProviders(1, "DE"); return e },
-		"showIDs":      func() error { _, e := c.GetShowExternalIDs(1); return e },
-		"showTitle":    func() error { _, e := c.GetShowEnglishTitle(1); return e },
+		"showBundle":   func() error { _, e := c.GetShowBundle(1, "en"); return e },
 		"searchActor":  func() error { _, e := c.SearchActor("x", "en"); return e },
 		"credits":      func() error { _, e := c.GetActorCredits(1, "en"); return e },
 		"popActors":    func() error { _, e := c.GetPopularActors("en", 1); return e },
@@ -205,30 +201,42 @@ func TestProviderList(t *testing.T) {
 }
 
 func TestShowEndpoints(t *testing.T) {
-	_, c := newFake(t, map[string]string{
-		"/tv/top_rated":         `{"page":1,"results":[{"id":3,"name":"Serie","first_air_date":"2020-01-01"}],"total_pages":1}`,
-		"/tv/3/watch/providers": `{"id":3,"results":{"DE":{"flatrate":[{"provider_name":"Wow"}]}}}`,
-		"/tv/3/external_ids":    `{"id":3,"imdb_id":"tt3","tvdb_id":33}`,
-		"/tv/3":                 `{"name":"Series"}`,
+	f, c := newFake(t, map[string]string{
+		"/tv/top_rated": `{"page":1,"results":[{"id":3,"name":"Serie","first_air_date":"2020-01-01"}],"total_pages":1}`,
+		"/tv/3": `{
+			"id":3, "name":"Serie", "original_name":"Série",
+			"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Wow"}]}}},
+			"external_ids":{"imdb_id":"tt3","tvdb_id":33},
+			"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Series"}}]}
+		}`,
 	})
 
 	r, err := c.GetTopRatedShows(1, "de-DE")
 	if err != nil || r.Results[0].GetYear() != "(2020)" {
 		t.Fatalf("top shows: %+v %v", r, err)
 	}
-	p, err := c.GetShowWatchProviders(3, "DE")
-	if err != nil || p.Flatrate[0].ProviderName != "Wow" {
-		t.Fatalf("show providers: %+v %v", p, err)
+
+	b, err := c.GetShowBundle(3, "de-DE")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := c.GetShowWatchProviders(3, "FR"); err == nil {
-		t.Error("expected error for region without data")
+	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" {
+		t.Errorf("titles: %+v", b)
 	}
-	ids, err := c.GetShowExternalIDs(3)
-	if err != nil || ids.TvdbID != 33 {
-		t.Fatalf("show ids: %+v %v", ids, err)
+	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Wow" {
+		t.Errorf("providers: %+v", b.WatchProviders)
 	}
-	if n, err := c.GetShowEnglishTitle(3); err != nil || n != "Series" {
-		t.Fatalf("show title: %q %v", n, err)
+	if b.ExternalIDs.ImdbID != "tt3" || b.ExternalIDs.TvdbID != 33 {
+		t.Errorf("external ids: %+v", b.ExternalIDs)
+	}
+	if len(f.calls) != 2 {
+		t.Errorf("expected one request for the list and one for the show, got %d", len(f.calls))
+	}
+	if got := f.lastQuery("append_to_response"); got != "watch/providers,external_ids,translations" {
+		t.Errorf("append_to_response = %q", got)
+	}
+	if got := f.lastQuery("language"); got != "de-DE" {
+		t.Errorf("language = %q", got)
 	}
 }
 

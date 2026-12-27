@@ -2,6 +2,8 @@ package processor_test
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -78,7 +80,7 @@ func TestMovieProcessorWithSuccessfulFetch(t *testing.T) {
 		}, nil
 	}
 
-	processFunc := func(movie *models.Movie, providers []string, genres []string) error {
+	processFunc := func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 		processCallCount++
 		// Verify movie meets criteria
 		if movie.VoteAverage < 7.0 || movie.VoteCount < 200 {
@@ -114,7 +116,10 @@ func TestMovieProcessorFirstPageErrorIsReturned(t *testing.T) {
 	fetchCalls := 0
 	err := mp.Process(
 		func(int) (*models.DiscoverResponse, error) { fetchCalls++; return nil, boom },
-		func(*models.Movie, []string, []string) error { t.Error("no movie was fetched"); return nil },
+		func(*models.Movie, *models.MovieBundle, []string, []string) error {
+			t.Error("no movie was fetched")
+			return nil
+		},
 	)
 
 	if !errors.Is(err, boom) {
@@ -136,7 +141,7 @@ func TestMovieProcessorLaterPageErrorIsOnlyAWarning(t *testing.T) {
 			}
 			return &models.DiscoverResponse{Page: page, TotalPages: 3, Results: []models.Movie{{ID: page}}}, nil
 		},
-		func(*models.Movie, []string, []string) error { shown++; return nil },
+		func(*models.Movie, *models.MovieBundle, []string, []string) error { shown++; return nil },
 	)
 
 	if err != nil {
@@ -155,7 +160,7 @@ func TestMovieProcessorProcessFuncError(t *testing.T) {
 	})
 
 	processCallCount := 0
-	processFunc := func(movie *models.Movie, providers []string, genres []string) error {
+	processFunc := func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 		processCallCount++
 		return errors.New("processing error")
 	}
@@ -206,7 +211,7 @@ func TestMovieProcessorRatingFilter(t *testing.T) {
 		})
 
 		processCallCount := 0
-		processFunc := func(movie *models.Movie, providers []string, genres []string) error {
+		processFunc := func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 			processCallCount++
 			return nil
 		}
@@ -257,7 +262,7 @@ func TestMovieProcessorVotesFilter(t *testing.T) {
 		})
 
 		processCallCount := 0
-		processFunc := func(movie *models.Movie, providers []string, genres []string) error {
+		processFunc := func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 			processCallCount++
 			return nil
 		}
@@ -295,7 +300,7 @@ func TestMovieProcessorEmptyResults(t *testing.T) {
 	})
 
 	processCallCount := 0
-	processFunc := func(movie *models.Movie, providers []string, genres []string) error {
+	processFunc := func(movie *models.Movie, _ *models.MovieBundle, providers []string, genres []string) error {
 		processCallCount++
 		return nil
 	}
@@ -314,5 +319,77 @@ func TestMovieProcessorEmptyResults(t *testing.T) {
 
 	if processCallCount != 0 {
 		t.Errorf("processFunc should not be called for empty results, but was called %d times", processCallCount)
+	}
+}
+
+// bundleClient returns details per movie ID; movies that are not in the map make the request fail.
+type bundleClient struct {
+	bundles map[int]*models.MovieBundle
+	calls   []string // "ID language" of every request
+}
+
+func (c *bundleClient) GetMovieBundle(id int, language string) (*models.MovieBundle, error) {
+	c.calls = append(c.calls, fmt.Sprintf("%d %s", id, language))
+	b, ok := c.bundles[id]
+	if !ok {
+		return nil, errors.New("request failed")
+	}
+	return b, nil
+}
+
+// bundle returns the details of a movie that is on Netflix in DE. An empty certification
+// means that the movie has no age rating.
+func bundle(id int, certification string) *models.MovieBundle {
+	b := &models.MovieBundle{ID: id}
+	b.WatchProviders.Results = map[string]models.RegionProviders{
+		"DE": {Flatrate: []models.Provider{{ProviderName: "Netflix"}}},
+	}
+	if certification != "" {
+		b.ReleaseDates.Results = []models.CountryReleaseDates{{
+			ISO31661:     "DE",
+			ReleaseDates: []models.ReleaseDateEntry{{Certification: certification}},
+		}}
+	}
+	return b
+}
+
+func TestProcessorRequestsDetailsOncePerMovieAndPassesThemOn(t *testing.T) {
+	elsewhere := bundle(2, "6")
+	elsewhere.WatchProviders.Results = map[string]models.RegionProviders{
+		"US": {Flatrate: []models.Provider{{ProviderName: "Netflix"}}},
+	}
+	client := &bundleClient{bundles: map[int]*models.MovieBundle{1: bundle(1, "6"), 2: elsewhere, 4: bundle(4, "6")}}
+	mp := processor.NewMovieProcessor(client, processor.FilterConfig{
+		MinRating: 7, MinVotes: 100, Region: "DE",
+		DesiredProviders: map[string]bool{"netflix": true},
+		AgeFilter:        processor.NewAgeFilter("DE", 12, false),
+	})
+
+	var shown []int
+	err := mp.Process(
+		func(page int) (*models.DiscoverResponse, error) {
+			return &models.DiscoverResponse{Page: 1, TotalPages: 1, Results: []models.Movie{
+				{ID: 1, VoteAverage: 8, VoteCount: 1000},
+				{ID: 2, VoteAverage: 8, VoteCount: 1000}, // only available in another region
+				{ID: 3, VoteAverage: 8, VoteCount: 1000}, // request fails
+				{ID: 4, VoteAverage: 5, VoteCount: 1000}, // low rating, needs no request
+			}}, nil
+		},
+		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
+			shown = append(shown, movie.ID)
+			if details != client.bundles[movie.ID] {
+				t.Errorf("movie %d: the fetched details were not passed on", movie.ID)
+			}
+			return nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalInts(shown, []int{1}) {
+		t.Errorf("shown = %v, want [1]", shown)
+	}
+	if got := strings.Join(client.calls, ", "); got != "1 de-DE, 2 de-DE, 3 de-DE" {
+		t.Errorf("requests = %q", got)
 	}
 }

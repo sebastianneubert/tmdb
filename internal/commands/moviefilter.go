@@ -1,12 +1,12 @@
 package commands
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -14,7 +14,7 @@ import (
 )
 
 // maxHiddenMovies limits the --verbose list, because every listed movie can cost an extra
-// API request for its streaming availability.
+// API request for its details.
 const maxHiddenMovies = 20
 
 // hideReason says why a movie was filtered out.
@@ -33,11 +33,10 @@ const (
 // hiddenMovie is a movie that was filtered out. Without --verbose only the reasons that were
 // found on the way are known; explain completes them.
 type hiddenMovie struct {
-	movie            models.Movie
-	reasons          []hideReason
-	providers        models.RegionProviders
-	providersChecked bool
-	ageChecked       bool
+	movie          models.Movie
+	reasons        []hideReason
+	providers      models.RegionProviders
+	detailsChecked bool
 }
 
 // movieFilter applies the filters of the search and actor commands and remembers which
@@ -67,9 +66,10 @@ func (f *movieFilter) printNotChecked(passed, total int) {
 	}
 }
 
-// allows reports whether the movie passes all filters and on which of the desired providers
-// it is available. The filters that need an API request only run if all others passed.
-func (f *movieFilter) allows(movie *models.Movie) (providers []string, ok bool) {
+// allows reports whether the movie passes all filters. If so, it also returns the details of the
+// movie and on which of the desired providers it is available. The filters that need an API
+// request only run if all others passed.
+func (f *movieFilter) allows(movie *models.Movie) (details *models.MovieBundle, providers []string, ok bool) {
 	h := &hiddenMovie{movie: *movie}
 
 	if movie.VoteCount < f.minVotes {
@@ -83,56 +83,46 @@ func (f *movieFilter) allows(movie *models.Movie) (providers []string, ok bool) 
 	}
 
 	if len(h.reasons) == 0 {
-		providers = f.checkProviders(h)
-	}
-	if len(h.reasons) == 0 {
-		f.checkAge(h)
+		details, providers = f.checkDetails(h)
 	}
 
 	if len(h.reasons) > 0 {
 		f.hidden = append(f.hidden, h)
-		return nil, false
+		return nil, nil, false
 	}
-	return providers, true
+	return details, providers, true
 }
 
-// checkProviders looks up where the movie is available and returns the desired providers.
-func (f *movieFilter) checkProviders(h *hiddenMovie) []string {
-	h.providersChecked = true
+// checkDetails requests the details of the movie and applies the filters that need them. It
+// returns the details and the desired providers that have the movie.
+func (f *movieFilter) checkDetails(h *hiddenMovie) (*models.MovieBundle, []string) {
+	h.detailsChecked = true
 
-	data, err := f.client.GetWatchProviders(h.movie.ID, f.region)
-	if err != nil && !errors.Is(err, models.ErrNoProviderData) {
+	details, err := f.client.GetMovieBundle(h.movie.ID, config.LanguageForRegion(f.region))
+	if err != nil {
 		h.reasons = append(h.reasons, availabilityUnknown)
-		return nil
+		return nil, nil
 	}
-	h.providers = data
+	h.providers = details.WatchProviders.Results[f.region]
 
-	available, ok := filters.CheckAvailability(data, f.desiredProviders)
+	available, ok := filters.CheckAvailability(h.providers, f.desiredProviders)
 	if !ok {
 		h.reasons = append(h.reasons, notOnProviders)
 	}
-	return available
-}
-
-func (f *movieFilter) checkAge(h *hiddenMovie) {
-	h.ageChecked = true
-	if f.age.Check(h.movie.ID) {
-		return
+	if !f.age.Check(details) {
+		if f.age.AgeLabel(h.movie.ID) != "" {
+			h.reasons = append(h.reasons, ageTooHigh)
+		} else {
+			h.reasons = append(h.reasons, noAgeRating)
+		}
 	}
-	if f.age.AgeLabel(h.movie.ID) != "" {
-		h.reasons = append(h.reasons, ageTooHigh)
-	} else {
-		h.reasons = append(h.reasons, noAgeRating)
-	}
+	return details, available
 }
 
 // explain runs the checks that allows skipped, so that all reasons are known.
 func (f *movieFilter) explain(h *hiddenMovie) {
-	if !h.providersChecked {
-		f.checkProviders(h)
-	}
-	if !h.ageChecked {
-		f.checkAge(h)
+	if !h.detailsChecked {
+		f.checkDetails(h)
 	}
 }
 

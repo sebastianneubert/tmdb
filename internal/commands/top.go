@@ -67,7 +67,7 @@ func runTop(cmd *cobra.Command, args []string) error {
 		IncludeUnrated: includeUnrated,
 	})
 
-	ageFilter := processor.NewAgeFilter(client, finalRegion, maxAge, includeUnrated)
+	ageFilter := processor.NewAgeFilter(finalRegion, maxAge, includeUnrated)
 
 	processor := processor.NewMovieProcessor(client, processor.FilterConfig{
 		MinRating:        finalMinRating,
@@ -80,7 +80,6 @@ func runTop(cmd *cobra.Command, args []string) error {
 		AgeFilter:        ageFilter,
 	})
 
-	fetcher := display.NewDetailsFetcher(client, finalRegion, genreList)
 	resultsFound := 0
 
 	err = processor.Process(
@@ -90,9 +89,9 @@ func runTop(cmd *cobra.Command, args []string) error {
 			}
 			return client.GetTopRatedMovies(page, config.LanguageForRegion(finalRegion))
 		},
-		func(movie *models.Movie, providers []string, genres []string) error {
+		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
 			resultsFound++
-			movieDisplay := fetcher.BuildMovieDisplay(resultsFound, movie, providers, genres)
+			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, providers, genres)
 			movieDisplay.AgeRating = ageFilter.AgeLabel(movie.ID)
 			display.DisplayMovie(movieDisplay)
 			return nil
