@@ -15,20 +15,21 @@ import (
 const englishLanguage = "en-US"
 
 // fetchGenres fetches the genre list in the given language. TMDb returns empty names for some
-// languages (no-NO), the English names are used for those. This costs one more request.
-func fetchGenres(client Client, language string) ([]models.Genre, error) {
+// languages (no-NO), the English names are used for those. This costs one more request, its
+// result is returned as well, so that it can be reused. It is nil if it was not needed.
+func fetchGenres(client Client, language string) (genres []models.Genre, english *models.GenreListResponse, err error) {
 	resp, err := client.GetGenres(language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hasNoName := func(g models.Genre) bool { return g.Name == "" }
 	if !slices.ContainsFunc(resp.Genres, hasNoName) {
-		return resp.Genres, nil
+		return resp.Genres, nil, nil
 	}
 
-	english, err := client.GetGenres(englishLanguage)
+	english, err = client.GetGenres(englishLanguage)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i, genre := range resp.Genres {
 		if genre.Name != "" {
@@ -38,7 +39,7 @@ func fetchGenres(client Client, language string) ([]models.Genre, error) {
 			resp.Genres[i].Name = names[0]
 		}
 	}
-	return slices.DeleteFunc(resp.Genres, hasNoName), nil
+	return slices.DeleteFunc(resp.Genres, hasNoName), english, nil
 }
 
 // loadGenres fetches the genre list from the TMDb API in the given language. It returns the
@@ -51,7 +52,7 @@ func fetchGenres(client Client, language string) ([]models.Genre, error) {
 func loadGenres(client Client, language, genreFilter string) ([]models.Genre, map[string]int, error) {
 	genreMap := map[string]int{}
 
-	genres, err := fetchGenres(client, language)
+	genres, english, err := fetchGenres(client, language)
 	if err == nil {
 		genreMap = filters.BuildGenreMap(genres)
 	}
@@ -62,7 +63,10 @@ func loadGenres(client Client, language, genreFilter string) ([]models.Genre, ma
 	}
 
 	if !strings.EqualFold(language, englishLanguage) {
-		english, englishErr := client.GetGenres(englishLanguage)
+		var englishErr error
+		if english == nil {
+			english, englishErr = client.GetGenres(englishLanguage)
+		}
 		if englishErr == nil {
 			for name, id := range filters.BuildGenreMap(english.Genres) {
 				if _, taken := genreMap[name]; !taken {

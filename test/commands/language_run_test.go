@@ -253,6 +253,21 @@ func TestGenresWithoutNamesDoNotFilter(t *testing.T) {
 	}
 }
 
+// The English list is needed for the missing names and for --genre, but only requested once.
+func TestEnglishGenresAreRequestedOnlyOnce(t *testing.T) {
+	fake := namelessGenres()
+	run(t, fake, "top", "--region", "NO", "--genre", "Crime")
+	if got := strings.Join(fake.genreCalls, ","); got != "no-NO,en-US" {
+		t.Errorf("genre requests = %q, want no-NO,en-US", got)
+	}
+
+	fake = namelessGenres()
+	runFails(t, fake, "top", "--region", "NO", "--genre", "Westren")
+	if got := strings.Join(fake.genreCalls, ","); got != "no-NO,en-US" {
+		t.Errorf("unknown genre: requests = %q, want no-NO,en-US", got)
+	}
+}
+
 func TestMissingDescriptionIsShownInEnglish(t *testing.T) {
 	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "Solo Star"}, {"shows"}} {
 		fake := genreFixture()

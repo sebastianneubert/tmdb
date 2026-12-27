@@ -51,7 +51,7 @@ func runGenres(cmd *cobra.Command, args []string) error {
 		language = config.LanguageForRegion(region)
 	}
 
-	genres, err := fetchGenres(client, language)
+	genres, _, err := fetchGenres(client, language)
 	if err != nil {
 		return fmt.Errorf("fetching genres: %w", err)
 	}
