@@ -29,6 +29,7 @@ type fakeClient struct {
 	queries   []models.DiscoverQuery
 	listErr   error // returned by DiscoverMovies and DiscoverShows only
 	failPage  int   // the page listErr is returned for (0 = all)
+	noCerts   bool  // DiscoverMovies finds nothing if the query has certifications
 	pageSize  int   // of DiscoverMovies and DiscoverShows (0 = everything on one page)
 
 	genreErr   error    // returned by GetGenres only
@@ -79,8 +80,11 @@ func (f *fakeClient) DiscoverMovies(p int, query models.DiscoverQuery) (*models.
 	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
 		return nil, f.listErr
 	}
+	if f.noCerts && len(query.Certifications) > 0 {
+		return &models.DiscoverResponse{Page: p, TotalPages: 1}, nil
+	}
 	movies, pages := pageOf(f.movies, p, f.pageSize)
-	return &models.DiscoverResponse{Page: p, Results: movies, TotalPages: pages}, nil
+	return &models.DiscoverResponse{Page: p, Results: movies, TotalPages: pages, TotalResults: len(f.movies)}, nil
 }
 
 // pageOf returns a copy of one page of all, because the commands sort the results, and the

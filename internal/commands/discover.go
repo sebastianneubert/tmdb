@@ -34,8 +34,8 @@ type movieList struct {
 	year   int // 0 = all
 }
 
-// runMovieList runs the commands top and popular. TMDb applies all filters except the age
-// limit: it accepts a movie if any of its age ratings is low enough, tmdb uses the strictest.
+// runMovieList runs the commands top and popular. TMDb applies all filters, the age limit only
+// roughly: it accepts a movie if any of its age ratings is low enough, tmdb uses the strictest.
 func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) error {
 	cfg := config.Get()
 	region, providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
@@ -93,11 +93,30 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		GenreID:     genreID(genre, genreMap),
 		Year:        list.year,
 	}
-	fetch := func(page int) (*models.DiscoverResponse, error) { return client.DiscoverMovies(page, query) }
+	if maxAge > 0 && !includeUnrated { // TMDb would leave out the unrated movies
+		query.Certifications = filters.CertificationsUpToAge(maxAge)
+	}
+
+	loaded, total := 0, 0 // movies that match the query
+	fetch := func(page int) (*models.DiscoverResponse, error) {
+		resp, err := client.DiscoverMovies(page, query)
+		if err == nil && page == 1 && len(resp.Results) == 0 && len(query.Certifications) > 0 {
+			// TMDb may know no age ratings of this region. Without them the age filter can
+			// at least tell how many movies it hides and why.
+			query.Certifications = nil
+			resp, err = client.DiscoverMovies(page, query)
+		}
+		if err == nil {
+			loaded += len(resp.Results)
+			total = resp.TotalResults
+		}
+		return resp, err
+	}
 	if list.sortBy == models.SortByRating {
+		fetchPage := fetch
 		fetch = func(int) (*models.DiscoverResponse, error) {
 			sorted, err := loadByRating(func(page int) ([]models.Movie, int, error) {
-				resp, err := client.DiscoverMovies(page, query)
+				resp, err := fetchPage(page)
 				if err != nil {
 					return nil, 0, err
 				}
@@ -126,8 +145,14 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	if skipped, reason := movies.Skipped(); skipped > 0 {
 		display.PrintSkipped(skipped, "movies", reason)
 	}
-	if summary := ageFilter.Summary(); summary != "" {
+	if len(query.Certifications) > 0 {
+		// TMDb already left out most of the movies, so their number is not known.
+		display.PrintHint("Movies without age rating are hidden, add --include-unrated to show them.")
+	} else if summary := ageFilter.Summary(); summary != "" {
 		display.PrintHint(summary)
+	}
+	if rest := total - loaded; rest > 0 && resultsFound < config.MaxResultsToDisplay {
+		display.PrintHint(fmt.Sprintf("Stopped after %d movies, %d more not checked.", loaded, rest))
 	}
 	return nil
 }

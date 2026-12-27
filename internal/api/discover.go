@@ -14,6 +14,10 @@ func (c *Client) DiscoverMovies(page int, query models.DiscoverQuery) (*models.D
 	if query.Year > 0 {
 		params.Set("primary_release_year", strconv.Itoa(query.Year))
 	}
+	if len(query.Certifications) > 0 {
+		params.Set("certification_country", query.Region)
+		params.Set("certification", strings.Join(query.Certifications, "|"))
+	}
 
 	req, err := c.createRequest("/discover/movie", params)
 	if err != nil {
