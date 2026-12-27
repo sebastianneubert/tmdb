@@ -1,6 +1,7 @@
 package processor
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
@@ -62,6 +63,10 @@ type FetchFunc func(page int) (*models.DiscoverResponse, error)
 // The apiCall parameter allows different API endpoints (top-rated, popular, search, etc.)
 // The processFunc parameter allows different display/processing logic per command
 func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFunc) error {
+	if mp.client == nil {
+		return errors.New("no API client to check the streaming availability")
+	}
+
 	resultsFound := 0
 
 	for page := 1; page <= config.MaxPagesToSearch && resultsFound < config.MaxResultsToDisplay; page++ {

@@ -127,6 +127,24 @@ func TestMovieProcessorFirstPageErrorIsReturned(t *testing.T) {
 	}
 }
 
+func TestMovieProcessorWithoutClientIsAnError(t *testing.T) {
+	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{Region: "DE", DesiredProviders: netflixOnly})
+
+	err := mp.Process(
+		func(int) (*models.DiscoverResponse, error) {
+			t.Error("nothing should be requested")
+			return &models.DiscoverResponse{TotalPages: 1, Results: []models.Movie{{ID: 1}}}, nil
+		},
+		func(*models.Movie, *models.MovieBundle, []string, []string) error {
+			t.Error("no movie may be shown, its availability is not known")
+			return nil
+		},
+	)
+	if err == nil || !strings.Contains(err.Error(), "no API client") {
+		t.Errorf("expected an error about the missing client, got %v", err)
+	}
+}
+
 func TestMovieProcessorLaterPageErrorIsOnlyAWarning(t *testing.T) {
 	mp := processor.NewMovieProcessor(onNetflix(1, 2, 3), processor.FilterConfig{Region: "DE", DesiredProviders: netflixOnly})
 
