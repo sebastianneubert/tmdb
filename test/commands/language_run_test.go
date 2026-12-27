@@ -142,13 +142,13 @@ func TestSearchAndShowsUseTheLanguageOfTheRegion(t *testing.T) {
 	}
 	run(t, fake, "search", "film", "--region", "BR")
 	run(t, fake, "shows", "--region", "BR")
-	if fake.langs["search"] != "pt-BR" || fake.langs["shows"] != "pt-BR" {
+	if fake.langs["search"] != "pt-BR" || fake.langs["discover shows"] != "pt-BR" {
 		t.Errorf("languages = %v, want pt-BR for search and shows", fake.langs)
 	}
 
 	run(t, fake, "search", "film") // default region DE
 	run(t, fake, "shows")
-	if fake.langs["search"] != "de-DE" || fake.langs["shows"] != "de-DE" {
+	if fake.langs["search"] != "de-DE" || fake.langs["discover shows"] != "de-DE" {
 		t.Errorf("languages = %v, want de-DE by default", fake.langs)
 	}
 }

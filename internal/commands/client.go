@@ -9,13 +9,12 @@ import (
 // tests replace it with a fake via newClient.
 type Client interface {
 	GetGenres(language string) (*models.GenreListResponse, error)
-	GetTopRatedMovies(page int, language string) (*models.DiscoverResponse, error)
-	GetTopRatedMoviesByYear(page int, language string, year, minVotes int) (*models.DiscoverResponse, error)
-	GetPopularMovies(page int, language string) (*models.DiscoverResponse, error)
+	DiscoverMovies(page int, query models.DiscoverQuery) (*models.DiscoverResponse, error)
 	SearchMovie(query, language, region string) (*models.DiscoverResponse, error)
 	GetMovieBundle(movieID int, language string) (*models.MovieBundle, error)
 	GetWatchProviderList(region string) (*models.ProviderListResponse, error)
-	GetTopRatedShows(page int, language string) (*models.ShowDiscoverResponse, error)
+	GetShowWatchProviderList(region string) (*models.ProviderListResponse, error)
+	DiscoverShows(page int, query models.DiscoverQuery) (*models.ShowDiscoverResponse, error)
 	GetShowBundle(showID int, language string) (*models.ShowBundle, error)
 	SearchActor(name, language string) (*models.ActorSearchResponse, error)
 	GetActorCredits(actorID int, language string) (*models.ActorCreditsResponse, error)

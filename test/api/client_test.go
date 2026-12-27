@@ -27,7 +27,7 @@ func TestWithBaseURLRoutesRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.GetPopularMovies(1, "en-US"); err != nil {
+	if _, err := c.GetGenres("en-US"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(gotPath, "/3/") || strings.Contains(gotPath, "//") {
@@ -50,7 +50,7 @@ func TestNetworkErrorDoesNotLeakAPIKey(t *testing.T) {
 	srv.Close() // connection refused
 
 	c, _ := api.NewClient("topsecretkey", 2, api.WithBaseURL(url))
-	_, err := c.GetPopularMovies(1, "en-US")
+	_, err := c.GetGenres("en-US")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -65,7 +65,7 @@ func TestNonOKStatusIsError(t *testing.T) {
 	}))
 	defer srv.Close()
 	c, _ := api.NewClient("bad", 2, api.WithBaseURL(srv.URL))
-	if _, err := c.GetPopularMovies(1, "en-US"); err == nil || !strings.Contains(err.Error(), "401") {
+	if _, err := c.GetGenres("en-US"); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Errorf("want 401 error, got %v", err)
 	}
 }
@@ -109,7 +109,7 @@ func TestDebugDumpGoesToStderrNotStdout(t *testing.T) {
 	os.Stdout = outW
 	var stderr string
 	stderr = captureStderr(t, func() {
-		if _, err := c.GetPopularMovies(1, "en"); err != nil {
+		if _, err := c.GetGenres("en"); err != nil {
 			t.Error(err)
 		}
 	})
@@ -137,7 +137,7 @@ func TestDebugDumpPrintsNonJSONBodyAsIs(t *testing.T) {
 	c, _ := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
 
 	var err error
-	stderr := captureStderr(t, func() { _, err = c.GetPopularMovies(1, "en") })
+	stderr := captureStderr(t, func() { _, err = c.GetGenres("en") })
 	if err == nil || !strings.Contains(err.Error(), "502") {
 		t.Errorf("want 502 error, got %v", err)
 	}
@@ -153,7 +153,7 @@ func TestNoDebugOutputByDefault(t *testing.T) {
 	defer srv.Close()
 	c, _ := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
 
-	stderr := captureStderr(t, func() { c.GetPopularMovies(1, "en") })
+	stderr := captureStderr(t, func() { c.GetGenres("en") })
 	if stderr != "" {
 		t.Errorf("expected no output without DEBUG, got %q", stderr)
 	}
@@ -182,7 +182,7 @@ func TestStatusErrorsAreShort(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = c.GetPopularMovies(1, "en"); err == nil || err.Error() != tt.want {
+			if _, err = c.GetGenres("en"); err == nil || err.Error() != tt.want {
 				t.Errorf("error %v, want %q", err, tt.want)
 			}
 		})

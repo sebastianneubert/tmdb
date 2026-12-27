@@ -2,10 +2,12 @@ package commands
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
+	"github.com/sebastianneubert/tmdb/internal/models"
 	"github.com/spf13/cobra"
 )
 
@@ -14,7 +16,7 @@ var showsFlags = MovieCommandFlags{}
 var showsCmd = &cobra.Command{
 	Use:   "shows",
 	Short: "Find top-rated TV shows available on your streaming providers.",
-	Long:  "Queries TMDb's Top Rated TV Shows list and checks streaming availability.",
+	Long:  "Lists the TV shows on your streaming providers with the best TMDb rating.",
 	RunE:  runShows,
 }
 
@@ -33,6 +35,10 @@ func runShows(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
+	providerIDs, unknown, err := lookUpProviders(client.GetShowWatchProviderList, finalRegion, desiredProviders)
+	if err != nil {
+		return err
+	}
 
 	display.PrintHeader(display.SearchInfo{
 		Icon:      "📺",
@@ -41,7 +47,18 @@ func runShows(cmd *cobra.Command, args []string) error {
 		MinVotes:  finalMinVotes,
 		Region:    finalRegion,
 		Providers: finalProviders,
+		SortedBy:  sortNames[models.SortByRating],
 	})
+	printUnknownProviders(finalRegion, unknown)
+
+	query := models.DiscoverQuery{
+		Language:    config.LanguageForRegion(finalRegion),
+		Region:      finalRegion,
+		ProviderIDs: providerIDs,
+		SortBy:      models.SortByRating,
+		MinRating:   finalMinRating - ratingMargin,
+		MinVotes:    finalMinVotes,
+	}
 
 	resultsFound := 0
 	skipped := 0         // shows whose details could not be fetched
@@ -49,7 +66,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 	for page := 1; page <= config.MaxPagesToSearch && resultsFound < config.MaxResultsToDisplay; page++ {
 		display.Status("Fetching page %d…", page)
 
-		resp, err := client.GetTopRatedShows(page, config.LanguageForRegion(finalRegion))
+		resp, err := client.DiscoverShows(page, query)
 		if err != nil {
 			if page == 1 {
 				return fmt.Errorf("fetching page 1: %w", err)
@@ -57,6 +74,11 @@ func runShows(cmd *cobra.Command, args []string) error {
 			display.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
 		}
+
+		// TMDb sorts by a rating that can be slightly older than the one it returns.
+		sort.SliceStable(resp.Results, func(i, j int) bool {
+			return resp.Results[i].VoteAverage > resp.Results[j].VoteAverage
+		})
 
 		for _, show := range resp.Results {
 			if resultsFound >= config.MaxResultsToDisplay {
@@ -67,7 +89,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 				continue
 			}
 
-			details, err := client.GetShowBundle(show.ID, config.LanguageForRegion(finalRegion))
+			details, err := client.GetShowBundle(show.ID, query.Language)
 			if err != nil {
 				if skipped == 0 {
 					skipReason = err
