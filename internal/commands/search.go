@@ -49,7 +49,10 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
-	genreList, genreMap := LoadGenres(client, config.LanguageForRegion(finalRegion), searchGenre != "")
+	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), searchGenre)
+	if err != nil {
+		return err
+	}
 	ageFilter := processor.NewAgeFilter(client, finalRegion, maxAge, includeUnrated)
 
 	fmt.Printf("🔍 Searching for: \"%s\"\n", query)

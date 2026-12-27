@@ -80,6 +80,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 	if cmd.Flags().Changed("region") {
 		finalRegion = actorRegion
 	}
+	finalRegion = normalizeRegion(finalRegion)
 
 	finalProviders := cfg.Providers
 	if cmd.Flags().Changed("providers") {
@@ -112,7 +113,10 @@ func runActor(cmd *cobra.Command, args []string) error {
 	ageFilter := processor.NewAgeFilter(client, finalRegion, finalMaxAge, finalIncludeUnrated)
 
 	// Fetch genres for filtering
-	genreList, genreMap := LoadGenres(client, config.LanguageForRegion(finalRegion), actorGenre != "")
+	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), actorGenre)
+	if err != nil {
+		return err
+	}
 
 	// Without a name, show the popular actors
 	if actorName == "" {

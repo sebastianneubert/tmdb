@@ -37,7 +37,10 @@ func runPopular(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
-	genreList, genreMap := LoadGenres(client, config.LanguageForRegion(finalRegion), popularGenre != "")
+	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), popularGenre)
+	if err != nil {
+		return err
+	}
 
 	display.PrintSearchStartMessage("Popular Movies", finalMinRating, finalMinVotes, finalProviders, finalRegion)
 	printAgeFilterNotice(maxAge, includeUnrated, finalRegion)

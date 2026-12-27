@@ -45,6 +45,9 @@ func runShows(cmd *cobra.Command, args []string) error {
 
 		resp, err := client.GetTopRatedShows(page, config.LanguageForRegion(finalRegion))
 		if err != nil {
+			if page == 1 {
+				return fmt.Errorf("fetching page 1: %w", err)
+			}
 			fmt.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
 		}

@@ -107,38 +107,43 @@ func TestMovieProcessorWithSuccessfulFetch(t *testing.T) {
 	}
 }
 
-func TestMovieProcessorWithFetchError(t *testing.T) {
-	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{
-		MinRating: 7.0,
-		MinVotes:  200,
-		Region:    "US",
-	})
+func TestMovieProcessorFirstPageErrorIsReturned(t *testing.T) {
+	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{Region: "US"})
 
-	processCallCount := 0
-	processFunc := func(movie *models.Movie, providers []string, genres []string) error {
-		processCallCount++
-		return nil
+	boom := errors.New("API error")
+	fetchCalls := 0
+	err := mp.Process(
+		func(int) (*models.DiscoverResponse, error) { fetchCalls++; return nil, boom },
+		func(*models.Movie, []string, []string) error { t.Error("no movie was fetched"); return nil },
+	)
+
+	if !errors.Is(err, boom) {
+		t.Errorf("expected the API error, got %v", err)
 	}
-
-	fetchCallCount := 0
-	fetchFunc := func(page int) (*models.DiscoverResponse, error) {
-		fetchCallCount++
-		if page == 1 {
-			return &models.DiscoverResponse{
-				Results: []models.Movie{},
-			}, errors.New("API error")
-		}
-		return &models.DiscoverResponse{}, nil
+	if fetchCalls != 1 {
+		t.Errorf("expected to stop after the first page, got %d requests", fetchCalls)
 	}
+}
 
-	// Process continues even on fetch error (logs warning and moves to next page)
-	err := mp.Process(fetchFunc, processFunc)
+func TestMovieProcessorLaterPageErrorIsOnlyAWarning(t *testing.T) {
+	mp := processor.NewMovieProcessor(nil, processor.FilterConfig{Region: "US"})
+
+	shown := 0
+	err := mp.Process(
+		func(page int) (*models.DiscoverResponse, error) {
+			if page == 2 {
+				return nil, errors.New("API error")
+			}
+			return &models.DiscoverResponse{Page: page, TotalPages: 3, Results: []models.Movie{{ID: page}}}, nil
+		},
+		func(*models.Movie, []string, []string) error { shown++; return nil },
+	)
+
 	if err != nil {
-		t.Fatalf("Process should not return error: %v", err)
+		t.Errorf("unexpected error: %v", err)
 	}
-
-	if processCallCount != 0 {
-		t.Errorf("processFunc should not be called when fetch fails, but was called %d times", processCallCount)
+	if shown != 2 {
+		t.Errorf("expected the movies of pages 1 and 3, got %d", shown)
 	}
 }
 

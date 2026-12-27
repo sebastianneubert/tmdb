@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/filters"
@@ -11,27 +13,49 @@ import (
 // that the filter accepts the English genre names (Crime) as well as the local ones (Krimi).
 const englishLanguage = "en-US"
 
-// LoadGenres fetches the genre list from the TMDb API in the given language. It returns the
-// list (for display) and a map from lower-case genre name to ID (for --genre). The map holds
-// the names in the given language and, if withEnglishNames is set, the English names (which
-// costs one more request, so only ask for them when a genre filter is used). IDs are the same
-// in every language. It returns empty values if the API call fails (no crash, the genre
-// functions are just skipped).
-func LoadGenres(client Client, language string, withEnglishNames bool) ([]models.Genre, map[string]int) {
-	genreResp, err := client.GetGenres(language)
-	if err != nil {
-		return []models.Genre{}, map[string]int{}
-	}
-	genreMap := filters.BuildGenreMap(genreResp.Genres)
+// loadGenres fetches the genre list from the TMDb API in the given language. It returns the
+// list (for display) and a map from lower-case genre name to ID (for --genre).
+//
+// Without a genre filter a failed request is ignored: the movies are just shown without genres.
+// With a filter the map also holds the English names, which costs one more request. IDs are the
+// same in every language. An error is returned if the filter is a name that is not known,
+// because no movie could ever match it.
+func loadGenres(client Client, language, genreFilter string) ([]models.Genre, map[string]int, error) {
+	var genres []models.Genre
+	genreMap := map[string]int{}
 
-	if withEnglishNames && !strings.EqualFold(language, englishLanguage) {
-		if english, err := client.GetGenres(englishLanguage); err == nil {
+	resp, err := client.GetGenres(language)
+	if err == nil {
+		genres = resp.Genres
+		genreMap = filters.BuildGenreMap(genres)
+	}
+
+	wanted := strings.ToLower(strings.TrimSpace(genreFilter))
+	if wanted == "" {
+		return genres, genreMap, nil
+	}
+
+	if !strings.EqualFold(language, englishLanguage) {
+		english, englishErr := client.GetGenres(englishLanguage)
+		if englishErr == nil {
 			for name, id := range filters.BuildGenreMap(english.Genres) {
 				if _, taken := genreMap[name]; !taken {
 					genreMap[name] = id
 				}
 			}
+		} else if err == nil {
+			err = englishErr
 		}
 	}
-	return genreResp.Genres, genreMap
+
+	if _, known := genreMap[wanted]; known {
+		return genres, genreMap, nil
+	}
+	if _, numErr := strconv.Atoi(wanted); numErr == nil {
+		return genres, genreMap, nil // IDs work without the map
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("cannot look up genre %q: %w", genreFilter, err)
+	}
+	return nil, nil, fmt.Errorf("unknown genre %q, run `tmdb genres` to list all genres", genreFilter)
 }

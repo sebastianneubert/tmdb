@@ -64,9 +64,10 @@ func DisplaySeparator() {
 	Println(SeparatorStyle.Render(strings.Repeat("=", 60)))
 }
 
+// truncateString shortens s to maxLen characters (not bytes, so that umlauts stay intact).
 func truncateString(s string, maxLen int) string {
-	if len(s) > maxLen {
-		return strings.TrimSpace(s[:maxLen]) + "..."
+	if runes := []rune(s); len(runes) > maxLen {
+		return strings.TrimSpace(string(runes[:maxLen])) + "..."
 	}
 	return s
 }

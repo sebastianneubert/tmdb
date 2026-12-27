@@ -43,6 +43,7 @@ func runProviders(cmd *cobra.Command, args []string) error {
 	if cmd.Flags().Changed("region") {
 		region = providersRegion
 	}
+	region = normalizeRegion(region)
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {

@@ -33,15 +33,22 @@ func CheckAvailability(providerData models.RegionProviders, desiredProviders map
 	return available, len(available) > 0
 }
 
-func isProviderMatched(providerName string, desiredProviders map[string]bool) bool {
-	providerLower := strings.ToLower(providerName)
+// normalizeProvider makes different spellings of a provider comparable: "Disney Plus",
+// "DisneyPlus" and "Disney+" are all "disneyplus".
+func normalizeProvider(name string) string {
+	return strings.NewReplacer(" ", "", "+", "plus").Replace(strings.ToLower(name))
+}
 
-	for desired := range desiredProviders {
+func isProviderMatched(providerName string, desiredProviders map[string]bool) bool {
+	provider := normalizeProvider(providerName)
+
+	for name := range desiredProviders {
+		desired := normalizeProvider(name)
 		if desired == "amazon" || desired == "amazonprime" {
-			if strings.Contains(providerLower, "amazon prime video") {
+			if strings.Contains(provider, "amazonprimevideo") {
 				return true
 			}
-		} else if desired == providerLower {
+		} else if desired == provider {
 			return true
 		}
 	}

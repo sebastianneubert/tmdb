@@ -27,13 +27,14 @@ type fakeClient struct {
 	provList  []models.ProviderInfo
 	topCalls  int
 
+	genreErr   error    // returned by GetGenres only
 	genreCalls []string // languages of all GetGenres calls
 
 	actors     []models.Actor // result of SearchActor and GetPopularActors
 	cast       []models.Movie // result of GetActorCredits
 	creditsFor []int          // actor IDs GetActorCredits was called with
 
-	langs map[string]string // language the last call of a method used, by method name
+	langs map[string]string // language or region the last call of a method used, by method name
 
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
@@ -41,6 +42,9 @@ type fakeClient struct {
 func (f *fakeClient) GetGenres(lang string) (*models.GenreListResponse, error) {
 	f.seen("genres", lang)
 	f.genreCalls = append(f.genreCalls, lang)
+	if f.genreErr != nil {
+		return nil, f.genreErr
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -72,6 +76,9 @@ func (f *fakeClient) GetTopRatedMovies(p int, lang string) (*models.DiscoverResp
 
 func (f *fakeClient) GetPopularMovies(p int, lang string) (*models.DiscoverResponse, error) {
 	f.seen("popular", lang)
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.page(p), nil
 }
 
@@ -83,7 +90,8 @@ func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.Disco
 	return f.page(1), nil
 }
 
-func (f *fakeClient) GetWatchProviders(id int, _ string) (models.RegionProviders, error) {
+func (f *fakeClient) GetWatchProviders(id int, region string) (models.RegionProviders, error) {
+	f.seen("providers", region)
 	p, ok := f.providers[id]
 	if !ok {
 		return models.RegionProviders{}, errors.New("no data")
@@ -111,7 +119,8 @@ func (f *fakeClient) GetRegionalTitle(_ int, lang string) (string, error) {
 	return "", nil
 }
 
-func (f *fakeClient) GetWatchProviderList(string) (*models.ProviderListResponse, error) {
+func (f *fakeClient) GetWatchProviderList(region string) (*models.ProviderListResponse, error) {
+	f.seen("provider list", region)
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -120,9 +129,13 @@ func (f *fakeClient) GetWatchProviderList(string) (*models.ProviderListResponse,
 
 func (f *fakeClient) GetTopRatedShows(p int, lang string) (*models.ShowDiscoverResponse, error) {
 	f.seen("shows", lang)
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &models.ShowDiscoverResponse{Page: p, Results: f.shows, TotalPages: 1}, nil
 }
-func (f *fakeClient) GetShowWatchProviders(id int, _ string) (models.RegionProviders, error) {
+func (f *fakeClient) GetShowWatchProviders(id int, region string) (models.RegionProviders, error) {
+	f.seen("show providers", region)
 	return f.providers[id], nil
 }
 func (f *fakeClient) GetShowExternalIDs(int) (models.ShowExternalIDs, error) {
@@ -298,6 +311,9 @@ func TestAPIFailuresAreReturnedAsErrors(t *testing.T) {
 		"search":         {"search", "star"},
 		"actor search":   {"actor", "Someone"},
 		"popular actors": {"actor"},
+		"top":            {"top"},
+		"popular":        {"popular"},
+		"shows":          {"shows"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -306,14 +322,6 @@ func TestAPIFailuresAreReturnedAsErrors(t *testing.T) {
 				t.Errorf("error should carry the API error, got %q", msg)
 			}
 		})
-	}
-}
-
-func TestFailedPagesInTopAreWarningsNotErrors(t *testing.T) {
-	// the fetch of a page fails: the processor warns and carries on, so the command still succeeds
-	out := run(t, &fakeClient{err: errors.New("boom")}, "top")
-	if !strings.Contains(out, "Failed to fetch page") {
-		t.Errorf("expected a warning:\n%s", out)
 	}
 }
 

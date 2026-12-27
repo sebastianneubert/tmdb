@@ -187,3 +187,13 @@ func TestDisplayMovieTruncatesLongOverview(t *testing.T) {
 		t.Errorf("short overview should stay untouched:\n%s", output)
 	}
 }
+
+func TestDisplayMovieTruncationKeepsUmlautsIntact(t *testing.T) {
+	overview := strings.Repeat("ü", 150)
+	output := captureOutput(func() {
+		display.DisplayMovie(display.MovieDisplay{Number: 1, Title: "T", Overview: overview, TmdbID: 1})
+	})
+	if want := "Overview: " + strings.Repeat("ü", 100) + "...\n"; !strings.Contains(output, want) {
+		t.Errorf("expected 100 intact characters:\n%q", output)
+	}
+}

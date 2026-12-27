@@ -1,8 +1,7 @@
 package display
 
 import (
-	"strings"
-
+	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
@@ -39,7 +38,7 @@ func (df *DetailsFetcher) BuildMovieDisplay(number int, movie *models.Movie, pro
 		englishTitle = movie.OriginalTitle
 	}
 
-	languageCode := strings.ToLower(df.region) + "-" + strings.ToUpper(df.region)
+	languageCode := config.LanguageForRegion(df.region)
 	regionalTitle, _ := df.client.GetRegionalTitle(movie.ID, languageCode)
 	if regionalTitle == "" {
 		regionalTitle = movie.Title
