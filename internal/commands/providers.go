@@ -83,9 +83,9 @@ func runProviders(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	fmt.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
+	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
 	fmt.Printf("Streaming Providers in %s (%d shown, %d total)\n", region, len(shown), len(all))
-	fmt.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
+	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
 
 	for _, p := range shown {
 		marker := " "
@@ -93,10 +93,10 @@ func runProviders(cmd *cobra.Command, args []string) error {
 			marker = "✓"
 		}
 		line := fmt.Sprintf("%s %-35s %-6d", marker, p.Name, p.ID)
-		fmt.Println(display.ProviderStyle.Render(line))
+		display.Println(display.ProviderStyle.Render(line))
 	}
 
-	fmt.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
+	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
 	fmt.Printf("\nCurrent providers setting: %s\n", cfg.Providers)
 
 	// Report entries of the current setting that match no provider in this region.
