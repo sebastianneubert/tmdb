@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -228,10 +229,16 @@ func (f *movieFilter) watchText(h *hiddenMovie) string {
 	if len(h.providers.Flatrate) > 0 {
 		parts = append(parts, shortProviderList(h.providers.Flatrate))
 	}
-	if len(h.providers.Rent) > 0 {
-		parts = append(parts, "rent: "+shortProviderList(h.providers.Rent))
-	} else if len(h.providers.Buy) > 0 {
-		parts = append(parts, "buy: "+shortProviderList(h.providers.Buy))
+	rent, buy := h.providers.Rent, h.providers.Buy
+	if merged, ok := mergeOffers(rent, buy); ok {
+		parts = append(parts, "rent/buy: "+shortProviderList(merged))
+	} else {
+		if len(rent) > 0 {
+			parts = append(parts, "rent: "+shortProviderList(rent))
+		}
+		if len(buy) > 0 {
+			parts = append(parts, "buy: "+shortProviderList(buy))
+		}
 	}
 	if len(parts) == 0 {
 		return "not available in " + strings.ToUpper(f.region)
@@ -239,15 +246,37 @@ func (f *movieFilter) watchText(h *hiddenMovie) string {
 	return strings.Join(parts, " · ")
 }
 
-// shortProviderList names the first two providers and the number of the others.
+// mergeOffers combines the providers for renting and buying, those with both offers first.
+// It reports false if a provider that shortProviderList would name does not have both offers.
+func mergeOffers(rent, buy []models.Provider) ([]models.Provider, bool) {
+	var both, others []models.Provider
+	for _, p := range rent {
+		if slices.Contains(buy, p) {
+			both = append(both, p)
+		} else {
+			others = append(others, p)
+		}
+	}
+	for _, p := range buy {
+		if !slices.Contains(rent, p) {
+			others = append(others, p)
+		}
+	}
+	merged := append(both, others...)
+	return merged, len(both) > 0 && len(both) >= min(len(merged), maxProviderNames)
+}
+
+// maxProviderNames is the number of providers named in a row of the --verbose list.
+const maxProviderNames = 2
+
+// shortProviderList names the first providers and the number of the others.
 func shortProviderList(providers []models.Provider) string {
-	const maxNames = 2
-	names := make([]string, 0, maxNames)
-	for i := 0; i < len(providers) && i < maxNames; i++ {
+	names := make([]string, 0, maxProviderNames)
+	for i := 0; i < len(providers) && i < maxProviderNames; i++ {
 		names = append(names, providers[i].ProviderName)
 	}
 	list := strings.Join(names, ", ")
-	if more := len(providers) - maxNames; more > 0 {
+	if more := len(providers) - maxProviderNames; more > 0 {
 		list += fmt.Sprintf(" +%d", more)
 	}
 	return list

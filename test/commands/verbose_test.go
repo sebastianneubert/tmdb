@@ -204,3 +204,30 @@ func TestStoppingAtTheMaximumIsReported(t *testing.T) {
 		t.Errorf("all movies were checked:\n%s", out)
 	}
 }
+
+func TestVerboseShowsRentAndBuyOffers(t *testing.T) {
+	tests := map[string]struct {
+		providers models.RegionProviders
+		want      string
+	}{
+		"different": {models.RegionProviders{Rent: providers("Apple TV"), Buy: providers("Apple TV", "maxdome")}, "→ rent: Apple TV · buy: Apple TV, maxdome"},
+		"same":      {models.RegionProviders{Rent: providers("Apple TV", "maxdome"), Buy: providers("maxdome", "Apple TV")}, "→ rent/buy: Apple TV, maxdome"},
+		"mostly the same": {models.RegionProviders{Rent: providers("Apple TV", "maxdome", "YouTube"), Buy: providers("Apple TV", "Sky", "maxdome")},
+			"→ rent/buy: Apple TV, maxdome +2"},
+		"only buy":  {models.RegionProviders{Buy: providers("Apple TV")}, "→ buy: Apple TV"},
+		"only rent": {models.RegionProviders{Rent: providers("Apple TV")}, "→ rent: Apple TV"},
+		"all": {models.RegionProviders{Flatrate: providers("WOW"), Rent: providers("Apple TV"), Buy: providers("maxdome")},
+			"→ WOW · rent: Apple TV · buy: maxdome"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeClient{
+				movies:    []models.Movie{movie(1, "Some Film", 8.0, 5000)},
+				providers: map[int]models.RegionProviders{1: tt.providers},
+			}
+			if l := line(t, run(t, fake, "search", "x", "-v"), "Some Film"); !strings.HasSuffix(l, tt.want) {
+				t.Errorf("expected %q at the end of %q", tt.want, l)
+			}
+		})
+	}
+}
