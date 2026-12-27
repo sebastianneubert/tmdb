@@ -28,6 +28,8 @@ type fakeClient struct {
 	provList  []models.ProviderInfo // nil = only Netflix
 	queries   []models.DiscoverQuery
 	listErr   error // returned by DiscoverMovies and DiscoverShows only
+	failPage  int   // the page listErr is returned for (0 = all)
+	pageSize  int   // of DiscoverMovies and DiscoverShows (0 = everything on one page)
 
 	genreErr   error    // returned by GetGenres only
 	genreCalls []string // languages of all GetGenres calls
@@ -68,18 +70,27 @@ func (f *fakeClient) seen(method, language string) {
 }
 
 func (f *fakeClient) page(p int) *models.DiscoverResponse {
-	// a copy, because the commands sort the results
-	movies := append([]models.Movie(nil), f.movies...)
-	return &models.DiscoverResponse{Page: p, Results: movies, TotalPages: 1, TotalResults: len(movies)}
+	return &models.DiscoverResponse{Page: p, Results: f.movies, TotalPages: 1, TotalResults: len(f.movies)}
 }
 
 func (f *fakeClient) DiscoverMovies(p int, query models.DiscoverQuery) (*models.DiscoverResponse, error) {
 	f.seen("discover", query.Language)
 	f.queries = append(f.queries, query)
-	if f.listErr != nil {
+	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
 		return nil, f.listErr
 	}
-	return f.page(p), nil
+	movies, pages := pageOf(f.movies, p, f.pageSize)
+	return &models.DiscoverResponse{Page: p, Results: movies, TotalPages: pages}, nil
+}
+
+// pageOf returns a copy of one page of all, because the commands sort the results, and the
+// number of pages.
+func pageOf[T any](all []T, page, size int) ([]T, int) {
+	if size == 0 {
+		size = max(len(all), 1)
+	}
+	start, end := min((page-1)*size, len(all)), min(page*size, len(all))
+	return append([]T(nil), all[start:end]...), (len(all) + size - 1) / size
 }
 
 func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.DiscoverResponse, error) {
@@ -126,11 +137,11 @@ func (f *fakeClient) GetShowWatchProviderList(region string) (*models.ProviderLi
 func (f *fakeClient) DiscoverShows(p int, query models.DiscoverQuery) (*models.ShowDiscoverResponse, error) {
 	f.seen("discover shows", query.Language)
 	f.queries = append(f.queries, query)
-	if f.listErr != nil {
+	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
 		return nil, f.listErr
 	}
-	shows := append([]models.Show(nil), f.shows...) // a copy, because the command sorts them
-	return &models.ShowDiscoverResponse{Page: p, Results: shows, TotalPages: 1}, nil
+	shows, pages := pageOf(f.shows, p, f.pageSize)
+	return &models.ShowDiscoverResponse{Page: p, Results: shows, TotalPages: pages}, nil
 }
 
 func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, error) {

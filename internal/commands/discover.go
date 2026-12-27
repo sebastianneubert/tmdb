@@ -93,19 +93,23 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		GenreID:     genreID(genre, genreMap),
 		Year:        list.year,
 	}
+	fetch := func(page int) (*models.DiscoverResponse, error) { return client.DiscoverMovies(page, query) }
+	if list.sortBy == models.SortByRating {
+		fetch = func(int) (*models.DiscoverResponse, error) {
+			sorted, err := loadByRating(func(page int) ([]models.Movie, int, error) {
+				resp, err := client.DiscoverMovies(page, query)
+				if err != nil {
+					return nil, 0, err
+				}
+				return resp.Results, resp.TotalPages, nil
+			}, func(m models.Movie) float64 { return m.VoteAverage })
+			return &models.DiscoverResponse{Page: 1, Results: sorted, TotalPages: 1}, err
+		}
+	}
 	resultsFound := 0
 
 	err = movies.Process(
-		func(page int) (*models.DiscoverResponse, error) {
-			resp, err := client.DiscoverMovies(page, query)
-			if err == nil && list.sortBy == models.SortByRating {
-				// TMDb sorts by a rating that can be slightly older than the one it returns.
-				sort.SliceStable(resp.Results, func(i, j int) bool {
-					return resp.Results[i].VoteAverage > resp.Results[j].VoteAverage
-				})
-			}
-			return resp, err
-		},
+		fetch,
 		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
 			resultsFound++
 			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, providers, genres)
@@ -126,6 +130,31 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		display.PrintHint(summary)
 	}
 	return nil
+}
+
+// loadByRating loads all pages that are searched and returns their titles sorted by rating, best
+// first. TMDb sorts by a rating that can be slightly older than the one it returns, so a title
+// can be on a later page than a worse one. Therefore nothing can be shown before all pages are
+// loaded. It is an error if the first page fails, later ones only cause a warning.
+func loadByRating[T any](fetch func(page int) (titles []T, totalPages int, err error), rating func(T) float64) ([]T, error) {
+	var all []T
+	totalPages := 1
+	for page := 1; page <= min(totalPages, config.MaxPagesToSearch); page++ {
+		display.Status("Fetching page %d…", page)
+		titles, total, err := fetch(page)
+		if err != nil {
+			if page == 1 {
+				return nil, err
+			}
+			display.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
+			continue
+		}
+		all = append(all, titles...)
+		totalPages = total
+	}
+
+	sort.SliceStable(all, func(i, j int) bool { return rating(all[i]) > rating(all[j]) })
+	return all, nil
 }
 
 // genreID returns the TMDb ID of a --genre value that loadGenres accepted, 0 = no filter.

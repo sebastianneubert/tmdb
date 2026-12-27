@@ -2,6 +2,7 @@ package commands
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -113,5 +114,66 @@ func TestSortOrder(t *testing.T) {
 	fake.actors, fake.cast = []models.Actor{{ID: 7, Name: "Solo Star"}}, fake.movies
 	if out := run(t, fake, "actor", "Solo Star"); strings.Contains(out, "sorted by") {
 		t.Errorf("a filmography is not sorted by a criterion:\n%s", out)
+	}
+}
+
+// pagedFake has titles with the given ratings, named "Title 1" and so on, two per page.
+func pagedFake(ratings ...float64) *fakeClient {
+	fake := discoverFake()
+	fake.movies, fake.shows, fake.pageSize = nil, nil, 2
+	for i, rating := range ratings {
+		id, title := i+1, fmt.Sprintf("Title %d", i+1)
+		fake.movies = append(fake.movies, movie(id, title, rating, 5000))
+		fake.shows = append(fake.shows, models.Show{ID: id, Name: title, VoteAverage: rating, VoteCount: 5000, FirstAirDate: "2020-01-01"})
+		fake.providers[id] = netflix()
+	}
+	return fake
+}
+
+// order returns the numbers of the pagedFake titles in the order they were printed.
+func order(out string) string {
+	var numbers []string
+	for _, l := range strings.Split(out, "\n") {
+		if _, rest, found := strings.Cut(l, "Title "); found {
+			number, _, _ := strings.Cut(rest, " ")
+			numbers = append(numbers, number)
+		}
+	}
+	return strings.Join(numbers, " ")
+}
+
+func TestSortOrderAcrossPages(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"top":     "5 1 3 2 4", // the best title is on the last page
+		"shows":   "5 1 3 2 4",
+		"popular": "1 2 3 4 5", // as returned by TMDb
+	} {
+		if got := order(run(t, pagedFake(8.5, 8.1, 8.3, 8.0, 8.9), cmd)); got != want {
+			t.Errorf("%s: order %q, want %q", cmd, got, want)
+		}
+	}
+}
+
+func TestNumberOfLoadedPagesIsLimited(t *testing.T) {
+	for _, cmd := range []string{"top", "popular", "shows"} {
+		fake := pagedFake(8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8) // six pages
+		run(t, fake, cmd)
+		if len(fake.queries) != 5 {
+			t.Errorf("%s: loaded %d pages, want 5", cmd, len(fake.queries))
+		}
+	}
+}
+
+func TestFailedLaterPageIsOnlyAWarning(t *testing.T) {
+	for _, cmd := range []string{"top", "popular", "shows"} {
+		fake := pagedFake(8.6, 8.5, 8.4, 8.3, 8.2)
+		fake.listErr, fake.failPage = errors.New("timeout"), 2
+		out := run(t, fake, cmd)
+		if !strings.Contains(out, "Warning: Failed to fetch page 2: timeout") {
+			t.Errorf("%s: expected a warning:\n%s", cmd, out)
+		}
+		if got := order(out); got != "1 2 5" {
+			t.Errorf("%s: titles %q, want those of the other pages", cmd, got)
+		}
 	}
 }
