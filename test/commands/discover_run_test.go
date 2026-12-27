@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -174,6 +175,79 @@ func TestFailedLaterPageIsOnlyAWarning(t *testing.T) {
 		}
 		if got := order(out); got != "1 2 5" {
 			t.Errorf("%s: titles %q, want those of the other pages", cmd, got)
+		}
+	}
+}
+
+const unratedHint = "Movies without age rating are hidden, add --include-unrated to show them."
+
+func TestTMDbFiltersRoughlyByAge(t *testing.T) {
+	for _, cmd := range []string{"top", "popular"} {
+		fake := pagedFake(8, 8, 8)
+		fake.releases = map[int]string{1: "6", 2: "16"} // TMDb can return movies that are too old
+		out := run(t, fake, cmd, "--max-age", "12")
+
+		certifications := fake.queries[0].Certifications
+		if !slices.Contains(certifications, "12") || slices.Contains(certifications, "16") {
+			t.Errorf("%s: certifications = %v", cmd, certifications)
+		}
+		if got := order(out); got != "1" {
+			t.Errorf("%s: titles %q, want only the one that is really allowed", cmd, got)
+		}
+		if !strings.Contains(out, unratedHint) || strings.Contains(out, "too old") {
+			t.Errorf("%s: the number of hidden movies is not known:\n%s", cmd, out)
+		}
+	}
+}
+
+func TestUnratedMoviesAreNotLeftOutByTMDb(t *testing.T) {
+	fake := pagedFake(8, 8, 8)
+	fake.releases = map[int]string{1: "6", 2: "16"}
+	out := run(t, fake, "top", "--max-age", "12", "--include-unrated")
+	if fake.queries[0].Certifications != nil {
+		t.Errorf("TMDb would leave out unrated movies: %v", fake.queries[0].Certifications)
+	}
+	if got := order(out); got != "1 3" {
+		t.Errorf("titles %q, want 1 and the unrated 3", got)
+	}
+	if !strings.Contains(out, "1 hidden as too old") || strings.Contains(out, unratedHint) {
+		t.Errorf("unexpected hints:\n%s", out)
+	}
+}
+
+// For some regions TMDb has no age ratings that could be searched.
+func TestSearchWithoutCertificationsIfTMDbFindsNothing(t *testing.T) {
+	for _, cmd := range []string{"top", "popular"} {
+		fake := pagedFake(8, 8, 8)
+		fake.releases, fake.noCerts = map[int]string{1: "6"}, true
+		out := run(t, fake, cmd, "--max-age", "12")
+		if got := order(out); got != "1" {
+			t.Errorf("%s: titles %q, want 1", cmd, got)
+		}
+		if !strings.Contains(out, "2 hidden without age rating (add --include-unrated") || strings.Contains(out, unratedHint) {
+			t.Errorf("%s: unexpected hints:\n%s", cmd, out)
+		}
+		if len(fake.queries) != 3 { // page 1 with and without certifications, page 2
+			t.Errorf("%s: %d list requests, want 3", cmd, len(fake.queries))
+		}
+	}
+}
+
+func TestStoppingBeforeAllMoviesAreCheckedIsReported(t *testing.T) {
+	ratings := slices.Repeat([]float64{8}, 60)
+	for _, cmd := range []string{"top", "popular"} {
+		out := run(t, pagedFake(ratings[:13]...), cmd) // seven pages, five are loaded
+		if !strings.Contains(out, "Stopped after 10 movies, 3 more not checked.") {
+			t.Errorf("%s: expected a hint:\n%s", cmd, out)
+		}
+		if out := run(t, pagedFake(ratings[:10]...), cmd); strings.Contains(out, "Stopped") {
+			t.Errorf("%s: all movies were checked:\n%s", cmd, out)
+		}
+
+		many := pagedFake(ratings...)
+		many.pageSize = 10
+		if out := run(t, many, cmd); !strings.Contains(out, "✓ 40 matches") || strings.Contains(out, "Stopped") {
+			t.Errorf("%s: the list is full, no hint expected:\n%s", cmd, out)
 		}
 	}
 }

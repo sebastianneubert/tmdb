@@ -1,7 +1,9 @@
 package filters
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,6 +52,28 @@ func ParseCertificationAge(certification string) (int, bool) {
 		return 0, false
 	}
 	return age, true
+}
+
+// highestCertificationAge is the highest age that is used in a certification (e.g. R21).
+const highestCertificationAge = 21
+
+// CertificationsUpToAge returns the certifications of all countries that stand for at most the
+// given age, in the spellings TMDb uses. The same text can only mean one age here, so no country
+// is needed.
+func CertificationsUpToAge(maxAge int) []string {
+	var certifications []string
+	for name, age := range namedCertificationAges {
+		if age <= maxAge {
+			certifications = append(certifications, name)
+		}
+	}
+	for age := 0; age <= min(maxAge, highestCertificationAge); age++ {
+		for _, format := range []string{"%d", "%d+", "%dA", "R%d", "R%d+", "R %d+"} {
+			certifications = append(certifications, fmt.Sprintf(format, age))
+		}
+	}
+	slices.Sort(certifications)
+	return slices.Compact(certifications)
 }
 
 // CertificationAgeForRegion returns the age recommendation of a movie in a region.

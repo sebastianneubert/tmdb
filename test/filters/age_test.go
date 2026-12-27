@@ -1,6 +1,7 @@
 package filters_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sebastianneubert/tmdb/internal/filters"
@@ -138,5 +139,42 @@ func TestMeetsAgeLimit(t *testing.T) {
 				t.Errorf("MeetsAgeLimit(%d, %v, %d, %v) = %v, want %v", tt.age, tt.known, tt.maxAge, tt.includeUnrated, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCertificationsUpToAge(t *testing.T) {
+	got := filters.CertificationsUpToAge(12)
+	if !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != len(got) {
+		t.Errorf("expected a sorted list without duplicates: %v", got)
+	}
+	for _, c := range got {
+		if age, ok := filters.ParseCertificationAge(c); !ok || age > 12 {
+			t.Errorf("%q must not be in the list (age %d, known %v)", c, age, ok)
+		}
+	}
+	for _, c := range []string{"0", "6", "12", "12A", "12+", "G", "U", "TP", "AL", "ALL", "PG"} {
+		if !slices.Contains(got, c) {
+			t.Errorf("%q is missing", c)
+		}
+	}
+	for _, c := range []string{"13", "PG-13", "16", "R", "18"} {
+		if slices.Contains(got, c) {
+			t.Errorf("%q is above the limit", c)
+		}
+	}
+
+	// the limit is inclusive, also for names
+	for name, age := range map[string]int{"G": 0, "PG": 10, "PG-13": 13, "R": 17, "NC-17": 18} {
+		if !slices.Contains(filters.CertificationsUpToAge(age), name) {
+			t.Errorf("%q should be allowed up to age %d", name, age)
+		}
+		if slices.Contains(filters.CertificationsUpToAge(age-1), name) {
+			t.Errorf("%q should not be allowed up to age %d", name, age-1)
+		}
+	}
+
+	// a limit above all ages does not make the list endless
+	if all := filters.CertificationsUpToAge(1000); !slices.Contains(all, "R 18+") || !slices.Contains(all, "NC-17") || len(all) > 200 {
+		t.Errorf("unexpected list with %d entries: %v", len(all), all)
 	}
 }

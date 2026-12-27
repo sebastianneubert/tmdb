@@ -20,4 +20,8 @@ type DiscoverQuery struct {
 	MinVotes  int     // optional
 	GenreID   int     // optional
 	Year      int     // optional, release year, only for movies
+
+	// Certifications limits the result to movies with at least one of these age ratings in
+	// Region. Optional, only for movies.
+	Certifications []string
 }

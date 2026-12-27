@@ -69,7 +69,7 @@ func TestDiscover(t *testing.T) {
 
 	query := models.DiscoverQuery{
 		Language: "de-DE", Region: "DE", ProviderIDs: []int{8, 337}, SortBy: models.SortByRating,
-		MinRating: 7.45, MinVotes: 500, GenreID: 80, Year: 1999,
+		MinRating: 7.45, MinVotes: 500, GenreID: 80, Year: 1999, Certifications: []string{"0", "6"},
 	}
 	r, err := c.DiscoverMovies(2, query)
 	if err != nil || len(r.Results) != 1 || r.Results[0].Title != "A" || r.TotalPages != 3 {
@@ -79,6 +79,7 @@ func TestDiscover(t *testing.T) {
 		"page": "2", "language": "de-DE", "sort_by": "vote_average.desc",
 		"watch_region": "DE", "with_watch_providers": "8|337", "with_watch_monetization_types": "flatrate",
 		"vote_average.gte": "7.450", "vote_count.gte": "500", "with_genres": "80", "primary_release_year": "1999",
+		"certification_country": "DE", "certification": "0|6",
 	}
 	check(filters)
 
@@ -86,14 +87,16 @@ func TestDiscover(t *testing.T) {
 	if err != nil || shows.Results[0].GetYear() != "(2020)" {
 		t.Fatalf("shows: %+v %v", shows, err)
 	}
-	filters["primary_release_year"] = "" // only for movies
+	for _, key := range []string{"primary_release_year", "certification_country", "certification"} {
+		filters[key] = "" // only for movies
+	}
 	check(filters)
 
 	// filters that are not set are not sent
 	if _, err := c.DiscoverMovies(1, models.DiscoverQuery{SortBy: models.SortByPopularity, MinRating: -0.05}); err != nil {
 		t.Fatal(err)
 	}
-	check(map[string]string{"sort_by": "popularity.desc", "vote_average.gte": "", "vote_count.gte": "", "with_genres": "", "primary_release_year": ""})
+	check(map[string]string{"sort_by": "popularity.desc", "vote_average.gte": "", "vote_count.gte": "", "with_genres": "", "primary_release_year": "", "certification_country": "", "certification": ""})
 }
 
 func TestMovieBundleNeedsOneRequest(t *testing.T) {

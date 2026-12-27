@@ -102,8 +102,8 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 its API has no IMDb ratings.
 
 All three load at most the first 100 titles that match your filters and show up to 40 of them. So a title that is not
-listed can still be available: use stricter filters, or look for it with `tmdb search`. `--max-age` is only applied to
-these 100 titles, so `top` and `popular` can show fewer than 40 movies although there are more.
+listed can still be available: use stricter filters, or look for it with `tmdb search`. `top` and `popular` tell you if
+they found fewer than 40 movies and stopped before all were checked.
 
 ## Why is a movie not shown?
 
@@ -134,6 +134,8 @@ In the summary every movie counts once, with the first reason. `-v` needs up to 
 - Movies without an age rating in that region are hidden as well. Use `--include-unrated` (or `INCLUDE_UNRATED=true`) to show them anyway.
 - Non-numeric ratings are mapped to ages: `G`/`U` = 0, `PG` = 10, `PG-13` = 13, `R` = 17, `NC-17` = 18.
 - `--max-age 0` (the default) switches the filter off.
+- `top` and `popular` let TMDb filter by age first, which finds more movies with fewer requests. But TMDb cannot search for ratings that do not officially exist in a country, so movies with such an entry are missing. In a check of 28 regions this affected mainly `FR` (about one in seven movies, rated `U` or `10`) and single movies in `AT`, `CZ`, `KR`, `PL` and `TW`. None were missing in `DE`, `US` and `GB`.
+- With `--include-unrated` TMDb cannot filter by age, because it would leave out the unrated movies. Then only the first 100 movies are checked.
 
 ## Actor Command - Multiple Results
 
