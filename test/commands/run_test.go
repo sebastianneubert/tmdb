@@ -397,7 +397,7 @@ func TestShows(t *testing.T) {
 func TestGenresSortedByName(t *testing.T) {
 	fake := &fakeClient{genres: []models.Genre{{ID: 2, Name: "Western"}, {ID: 1, Name: "Action"}, {ID: 3, Name: "Drama"}}}
 	out := run(t, fake, "genres")
-	if !strings.Contains(out, "3 total") {
+	if !strings.Contains(out, "3 genres") {
 		t.Errorf("expected total count:\n%s", out)
 	}
 	if strings.Index(out, "Action") > strings.Index(out, "Drama") {
@@ -412,12 +412,12 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 	if !strings.Contains(out, "✓ Netflix") {
 		t.Errorf("configured provider should be marked:\n%s", out)
 	}
-	if strings.Contains(out, "match no TMDb provider name") {
+	if strings.Contains(out, "will never match") {
 		t.Errorf("Netflix exists, no warning expected:\n%s", out)
 	}
 
 	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "providers")
-	if !strings.Contains(out, "match no TMDb provider name") {
+	if !strings.Contains(out, "will never match: netflix") {
 		t.Errorf("expected warning for unknown provider:\n%s", out)
 	}
 }

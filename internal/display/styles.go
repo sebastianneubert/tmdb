@@ -34,17 +34,9 @@ var (
 			Bold(true).
 			Inline(true)
 
-	SeparatorStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#555555"))
-
 	ProviderStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#00BFFF")).
 			Bold(true)
-
-	ActorNameStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FDFDCD")).
-			Inline(true)
 
 	PopularityStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#00FF00")).

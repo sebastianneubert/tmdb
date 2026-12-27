@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func twoActors() []models.Actor {
 
 func TestActorWithoutNameListsPopularActors(t *testing.T) {
 	out := run(t, &fakeClient{actors: twoActors()}, "actor")
-	if !strings.Contains(out, "Showing top 2 popular actors") {
+	if !strings.Contains(out, "the 2 most popular on TMDb") {
 		t.Errorf("expected summary:\n%s", out)
 	}
 	if strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
@@ -29,7 +30,7 @@ func TestActorListFlagWithNameListsMatchingActors(t *testing.T) {
 	fake := &fakeClient{actors: twoActors()}
 	out := run(t, fake, "actor", "Famous", "--list")
 
-	if strings.Contains(out, "Popular actors:") {
+	if strings.Contains(out, "Popular Actors") {
 		t.Errorf("a name was given, the popular actors must not be shown:\n%s", out)
 	}
 	if strings.Index(out, "Very Famous") < 0 || strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
@@ -49,7 +50,7 @@ func TestActorListFlagWithNameListsMatchingActors(t *testing.T) {
 
 func TestActorListFlagWithoutNameListsPopularActors(t *testing.T) {
 	out := run(t, &fakeClient{actors: twoActors()}, "actor", "--list")
-	if !strings.Contains(out, "Popular actors:") {
+	if !strings.Contains(out, "Popular Actors") {
 		t.Errorf("expected the popular actors:\n%s", out)
 	}
 }
@@ -57,7 +58,7 @@ func TestActorListFlagWithoutNameListsPopularActors(t *testing.T) {
 func TestActorMultipleMatchesAsksToChoose(t *testing.T) {
 	fake := &fakeClient{actors: twoActors()}
 	out := run(t, fake, "actor", "Famous")
-	if !strings.Contains(out, "Found 2 actors matching 'Famous'") {
+	if !strings.Contains(out, "2 actors found") {
 		t.Errorf("expected disambiguation:\n%s", out)
 	}
 	if !strings.Contains(out, `tmdb actor "Famous" 1`) {
@@ -193,5 +194,26 @@ func TestActorAgeFilter(t *testing.T) {
 	out := run(t, fake, "actor", "Solo Star", "--max-age", "12")
 	if !strings.Contains(out, "Family Film") || strings.Contains(out, "Horror Film") {
 		t.Errorf("age filter not applied:\n%s", out)
+	}
+}
+
+func TestActorListShowsWhatActorsAreKnownFor(t *testing.T) {
+	fake := &fakeClient{}
+	for i := 1; i <= 20; i++ {
+		fake.actors = append(fake.actors, models.Actor{
+			ID: i, Name: fmt.Sprintf("Tom %02d", i), Popularity: float64(100 - i),
+			KnownFor: []models.Movie{{Title: "A Movie"}, {Name: "A Show"}},
+		})
+	}
+	out := run(t, fake, "actor", "Tom")
+
+	if !strings.Contains(out, "20 actors found, the 15 most popular") {
+		t.Errorf("expected the number of actors:\n%s", out)
+	}
+	if l := line(t, out, "Tom 01"); !strings.Contains(l, " 1 Tom 01") || !strings.Contains(l, "A Movie, A Show") || !strings.Contains(l, "/person/1") {
+		t.Errorf("unexpected row %q", l)
+	}
+	if strings.Contains(out, "Tom 16") {
+		t.Errorf("only 15 actors should be listed:\n%s", out)
 	}
 }

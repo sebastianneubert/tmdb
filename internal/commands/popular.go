@@ -88,6 +88,9 @@ func runPopular(cmd *cobra.Command, args []string) error {
 	}
 
 	display.PrintResult(resultsFound, 0, "movies")
+	if summary := ageFilter.Summary(); summary != "" {
+		display.PrintHint(summary)
+	}
 
 	return nil
 }

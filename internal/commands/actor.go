@@ -145,8 +145,8 @@ func runActor(cmd *cobra.Command, args []string) error {
 	// If actor index is provided, use it to select from sorted results
 	if actorIndex >= 0 {
 		if actorIndex >= len(actorResults.Results) {
-			displayActorMatches(actorResults.Results)
-			return fmt.Errorf("invalid actor index: %d. Found only %d actors matching '%s' (use 1-%d)",
+			displayActorMatches(actorName, actorResults.Results)
+			return fmt.Errorf("invalid actor index: %d. Found only %d actors matching %q (use 1-%d)",
 				actorIndex+1, len(actorResults.Results), actorName, len(actorResults.Results))
 		}
 		actor := actorResults.Results[actorIndex]
@@ -155,15 +155,14 @@ func runActor(cmd *cobra.Command, args []string) error {
 
 	// With --list, show the matching actors instead of a filmography
 	if actorList {
-		displayActorMatches(actorResults.Results)
+		displayActorMatches(actorName, actorResults.Results)
 		return nil
 	}
 
-	// If multiple results and no --list flag, show matches prompt
+	// If multiple results and no --list flag, let the user choose
 	if len(actorResults.Results) > 1 {
-		display.Printf("Found %d actors matching '%s'. Did you mean one of these?\n\n", len(actorResults.Results), actorName)
-		displayActorMatches(actorResults.Results)
-		display.Printf("\nTo view filmography, use:\n  tmdb actor \"%s\" 1\n\n", actorName)
+		displayActorMatches(actorName, actorResults.Results)
+		display.PrintHint(fmt.Sprintf("Show a filmography with its number: tmdb actor %q 1", actorName))
 		return nil
 	}
 
@@ -172,29 +171,41 @@ func runActor(cmd *cobra.Command, args []string) error {
 	return displayActorFilmography(client, actor, finalRegion, finalProviders, finalMinRating, finalMinVotes, desiredProviders, actorGenre, genreList, genreMap, ageFilter)
 }
 
-func displayActorMatches(actors []models.Actor) {
-	display.DisplaySeparator()
+// maxListedActors limits the lists of actors.
+const maxListedActors = 15
 
-	// Display top actors (already sorted by popularity)
-	displayCount := 0
-	maxDisplay := 15
-
-	for i := 0; i < len(actors) && displayCount < maxDisplay; i++ {
-		actor := actors[i]
-		displayCount++
-		display.DisplayActor(display.ActorDisplay{
-			Number:     displayCount,
-			Name:       actor.Name,
-			Popularity: actor.Popularity,
-			TmdbID:     actor.ID,
-		})
+// displayActorMatches lists the actors found for a name. They must be sorted by popularity.
+func displayActorMatches(name string, actors []models.Actor) {
+	description := fmt.Sprintf("%d actors found", len(actors))
+	if len(actors) == 1 {
+		description = "1 actor found"
+	} else if len(actors) > maxListedActors {
+		description += fmt.Sprintf(", the %d most popular", maxListedActors)
 	}
-	display.DisplaySeparator()
+	display.PrintListHeader("🎭", name, description)
+	printActors(actors)
+}
+
+// printActors prints the first actors of the list, followed by an empty line.
+func printActors(actors []models.Actor) {
+	if len(actors) > maxListedActors {
+		actors = actors[:maxListedActors]
+	}
+	rows := make([]display.ActorRow, len(actors))
+	for i, a := range actors {
+		rows[i] = display.ActorRow{Name: a.Name, Popularity: a.Popularity, TmdbID: a.ID}
+		for _, movie := range a.KnownFor {
+			if title := movie.GetTitle(); title != "" {
+				rows[i].KnownFor = append(rows[i].KnownFor, title)
+			}
+		}
+	}
+	display.PrintActors(rows)
+	display.Println()
 }
 
 func displayPopularActors(client Client, language string) error {
-	display.Println("Fetching popular actors...")
-	display.Println("Popular actors:")
+	display.Status("Fetching popular actors…")
 
 	results, err := client.GetPopularActors(language, 1)
 	if err != nil {
@@ -202,34 +213,18 @@ func displayPopularActors(client Client, language string) error {
 	}
 
 	if len(results.Results) == 0 {
-		display.Println("No popular actors found.")
+		display.PrintNothingFound("No popular actors found")
 		return nil
 	}
 
-	// Sort actors by popularity (descending)
-	sortedActors := results.Results
-	sort.Slice(sortedActors, func(i, j int) bool {
-		return sortedActors[i].Popularity > sortedActors[j].Popularity
+	actors := results.Results
+	sort.Slice(actors, func(i, j int) bool {
+		return actors[i].Popularity > actors[j].Popularity
 	})
 
-	display.DisplaySeparator()
-
-	// Display top 10 actors
-	displayCount := 0
-	maxDisplay := 15
-
-	for i := 0; i < len(sortedActors) && displayCount < maxDisplay; i++ {
-		actor := sortedActors[i]
-		displayCount++
-		display.DisplayActor(display.ActorDisplay{
-			Number:     displayCount,
-			Name:       actor.Name,
-			Popularity: actor.Popularity,
-			TmdbID:     actor.ID,
-		})
-	}
-	display.DisplaySeparator()
-	display.Printf("Showing top %d popular actors\n", displayCount)
+	display.PrintListHeader("🎭", "Popular Actors", fmt.Sprintf("the %d most popular on TMDb", min(len(actors), maxListedActors)))
+	printActors(actors)
+	display.PrintHint(fmt.Sprintf("Show a filmography: tmdb actor %q", actors[0].Name))
 	return nil
 }
 

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
@@ -14,7 +13,7 @@ var rootCmd = &cobra.Command{
 	Use:   "tmdb",
 	Short: "A CLI to find movies and TV shows on your streaming services.",
 	Long: `tmdb is a command line interface to find movies and TV shows on your
-	       subscribed streaming services with params and filters that match your criteria.`,
+subscribed streaming services with params and filters that match your criteria.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		cmd.Help()
 	},
@@ -98,8 +97,7 @@ func Execute() {
 	bindCommandFlags(showsCmd)
 
 	if err := rootCmd.Execute(); err != nil {
-		display.ClearStatus()
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		display.PrintError(err)
 		os.Exit(1)
 	}
 }

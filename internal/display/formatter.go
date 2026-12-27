@@ -69,10 +69,6 @@ func printCardBody(facts []string, character string, providers []string, overvie
 	Println()
 }
 
-func DisplaySeparator() {
-	Println(SeparatorStyle.Render(strings.Repeat("─", 60)))
-}
-
 // truncateString shortens s to maxLen characters (not bytes, so that umlauts stay intact).
 func truncateString(s string, maxLen int) string {
 	if runes := []rune(s); len(runes) > maxLen {
@@ -93,21 +89,6 @@ type ShowDisplay struct {
 	ImdbID       string
 	TvdbID       int
 	Overview     string
-}
-
-type ActorDisplay struct {
-	Number      int
-	Name        string
-	Popularity  float64
-	TmdbID      int
-	ProfilePath string
-}
-
-func DisplayActor(a ActorDisplay) {
-	Println(SeparatorStyle.Render(strings.Repeat("─", 60)))
-	Printf("%d. %s\n", a.Number, ActorNameStyle.Render(a.Name))
-	Printf("   Popularity: %s\n", PopularityStyle.Render(fmt.Sprintf("%.1f", a.Popularity)))
-	Printf("   TMDb Profile: https://www.themoviedb.org/person/%d\n", a.TmdbID)
 }
 
 func DisplayShow(s ShowDisplay) {

@@ -140,7 +140,7 @@ When searching for an actor that returns multiple results (e.g., "Tom" returns m
 1. **Without index**: Shows a list of matching actors
    ```bash
    tmdb actor "tom"
-   # Output shows: [1] Tom Hanks, [2] Tom Hardy, [3] Tom Cruise, etc.
+   # 1 Tom Hanks, 2 Tom Hardy, 3 Tom Cruise, ... with the movies and shows they are known for
    ```
 
 2. **With index**: Directly selects and fetches filmography for a specific actor

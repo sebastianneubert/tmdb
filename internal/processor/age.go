@@ -105,15 +105,18 @@ func (f *AgeFilter) AgeLabel(movieID int) string {
 	return fmt.Sprintf("%d+", age)
 }
 
-// Summary describes how many movies the filter hid, or "" if it is off.
+// Summary describes how many movies the filter hid, or "" if it is off or hid none.
 func (f *AgeFilter) Summary() string {
 	if !f.Enabled() {
 		return ""
 	}
 
-	summary := fmt.Sprintf("Age filter (max. %d, region %s): %d hidden as too old", f.MaxAge, strings.ToUpper(f.Region), f.hiddenTooOld)
-	if !f.IncludeUnrated {
-		summary += fmt.Sprintf(", %d hidden without age rating (use --include-unrated to show them)", f.hiddenUnrated)
+	var parts []string
+	if f.hiddenTooOld > 0 {
+		parts = append(parts, fmt.Sprintf("%d hidden as too old", f.hiddenTooOld))
 	}
-	return summary
+	if f.hiddenUnrated > 0 {
+		parts = append(parts, fmt.Sprintf("%d hidden without age rating (add --include-unrated to show them)", f.hiddenUnrated))
+	}
+	return strings.Join(parts, " · ")
 }

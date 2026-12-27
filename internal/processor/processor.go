@@ -123,9 +123,5 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 		}
 	}
 
-	if summary := mp.config.AgeFilter.Summary(); summary != "" {
-		display.Println(summary)
-	}
-
 	return nil
 }
