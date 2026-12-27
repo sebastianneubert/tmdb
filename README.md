@@ -11,7 +11,7 @@ help you find movies and shows you might have missed.
 ```bash
 tmdb actor "Leonardo DiCaprio"
 ```
-![tmdb-actor-example](docs/example.png)
+![Movies with Leonardo DiCaprio on the configured streaming services, with rating, genres, role and links](docs/example.png)
 
 ## Build and Install
 
@@ -103,14 +103,10 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 `search` and `actor` tell you how many movies each filter removed. `--verbose` (`-v`) also lists the 20 of them with
 the most votes, all reasons, and where they are available to stream, rent or buy:
 
+```bash
+tmdb search hecke -v --min-rating 6
 ```
-✗ No matches in 3 movies
-  3 filtered out: 2 too few votes · 1 not on your providers
-
-  Movie A (2006)   6.8    5120 votes  ✗ not on your providers          → WOW · rent: Apple TV
-  Movie B (2019)   7.1      42 votes  ✗ too few votes                  → Netflix
-  Movie C (2014)   3.2      12 votes  ✗ too few votes, rating too low  → not available in DE
-```
+![Seven movies that were filtered out, each with rating, votes, the reasons and where it is available](docs/filtered-out.png)
 
 In the summary every movie counts once, with the first reason. `-v` needs up to one extra API request per listed movie
 (two with `--max-age`).
@@ -140,16 +136,16 @@ When searching for an actor that returns multiple results (e.g., "Tom" returns m
 1. **Without index**: Shows a list of matching actors
    ```bash
    tmdb actor "tom"
-   # 1 Tom Hanks, 2 Tom Hardy, 3 Tom Cruise, ... with the movies and shows they are known for
    ```
+   ![The 15 most popular actors named Tom, with the movies and shows they are known for](docs/actor-list.png)
 
 2. **With index**: Directly selects and fetches filmography for a specific actor
    ```bash
-   tmdb actor "tom" 1        # Fetch Tom Hanks filmography
-   tmdb actor "tom" 3        # Fetch Tom Cruise filmography
+   tmdb actor "tom" 1        # Fetch Tom Cruise filmography
+   tmdb actor "tom" 3        # Fetch Tom Holland filmography
    ```
 
-The index corresponds to the order shown in the search results (1-based indexing).
+The index is the number shown in the list. The order can change, because it depends on the current popularity on TMDb.
 
 ## Missing Features
 
