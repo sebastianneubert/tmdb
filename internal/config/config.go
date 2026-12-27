@@ -40,7 +40,7 @@ type Config struct {
 
 var AppConfig Config
 
-// InitOptions controls how Init treats the config file.
+// InitOptions controls how InitWith treats the config file.
 type InitOptions struct {
 	// Quiet suppresses all notices. Used for commands like completion and help, where
 	// extra output would get in the way of the shell.
