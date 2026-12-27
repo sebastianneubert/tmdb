@@ -103,6 +103,9 @@ func runTop(cmd *cobra.Command, args []string) error {
 	}
 
 	display.PrintResult(resultsFound, 0, "movies")
+	if skipped, reason := processor.Skipped(); skipped > 0 {
+		display.PrintSkipped(skipped, "movies", reason)
+	}
 	if summary := ageFilter.Summary(); summary != "" {
 		display.PrintHint(summary)
 	}

@@ -31,6 +31,9 @@ type BundleClient interface {
 type MovieProcessor struct {
 	client BundleClient
 	config FilterConfig
+
+	skipped   int   // movies whose details could not be fetched
+	skipError error // why the first of them failed
 }
 
 // NewMovieProcessor creates a new MovieProcessor instance
@@ -40,6 +43,12 @@ func NewMovieProcessor(client BundleClient, config FilterConfig) *MovieProcessor
 		client: client,
 		config: config,
 	}
+}
+
+// Skipped returns how many movies Process left out because the request for their details
+// failed, and the error of the first one.
+func (mp *MovieProcessor) Skipped() (int, error) {
+	return mp.skipped, mp.skipError
 }
 
 // ProcessMovieFunc is the callback function type for processing each movie that passes filters
@@ -92,6 +101,10 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 			if mp.client != nil {
 				bundle, err = mp.client.GetMovieBundle(movie.ID, config.LanguageForRegion(mp.config.Region))
 				if err != nil {
+					if mp.skipped == 0 {
+						mp.skipError = err
+					}
+					mp.skipped++
 					continue
 				}
 				var isAvailable bool

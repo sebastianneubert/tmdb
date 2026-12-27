@@ -94,3 +94,12 @@ func PrintNothingFound(text string) {
 func PrintHint(text string) {
 	Println("  " + MutedStyle.Render(text))
 }
+
+// PrintSkipped tells the user that the result is incomplete, because the availability of some
+// titles could not be requested. noun is the plural, e.g. "movies", reason the first error.
+func PrintSkipped(count int, noun string, reason error) {
+	if count == 1 {
+		noun = strings.TrimSuffix(noun, "s")
+	}
+	Println(FailureStyle.Render(fmt.Sprintf("  ! %d %s skipped, availability unknown (%v)", count, noun, reason)))
+}

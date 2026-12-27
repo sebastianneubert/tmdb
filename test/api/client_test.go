@@ -158,3 +158,25 @@ func TestNoDebugOutputByDefault(t *testing.T) {
 		t.Errorf("expected no output without DEBUG, got %q", stderr)
 	}
 }
+
+func TestStatusErrorsAreShort(t *testing.T) {
+	bodies := map[string]string{
+		`{"status_code":25,"status_message":"Your request count is over the limit.","success":false}`: "API returned status 429: Your request count is over the limit.",
+		"<html>\n<body>Slow down</body></html>":                                                       "API returned status 429: Too Many Requests",
+		"":                                                                                            "API returned status 429: Too Many Requests",
+	}
+	for body, want := range bodies {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte(body))
+		}))
+		c, err := api.NewClient("k", 5, api.WithBaseURL(srv.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = c.GetPopularMovies(1, "en"); err == nil || err.Error() != want {
+			t.Errorf("body %q: error %v, want %q", body, err, want)
+		}
+		srv.Close()
+	}
+}

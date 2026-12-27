@@ -37,8 +37,9 @@ type fakeClient struct {
 
 	langs map[string]string // language or region the last call of a method used, by method name
 
-	bundleCalls []int // movie and show IDs the details were requested for
-	bundleErr   error // returned by GetMovieBundle and GetShowBundle to simulate an API failure
+	bundleCalls []int         // movie and show IDs the details were requested for
+	bundleErrs  map[int]error // like bundleErr, but only for these IDs
+	bundleErr   error         // returned by GetMovieBundle and GetShowBundle to simulate an API failure
 
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
@@ -97,8 +98,8 @@ func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.Disco
 func (f *fakeClient) GetMovieBundle(id int, lang string) (*models.MovieBundle, error) {
 	f.seen("bundle", lang)
 	f.bundleCalls = append(f.bundleCalls, id)
-	if f.bundleErr != nil {
-		return nil, f.bundleErr
+	if err := f.detailError(id); err != nil {
+		return nil, err
 	}
 
 	b := &models.MovieBundle{ID: id, ExternalIDs: models.ExternalIDs{ImdbID: "tt000"}}
@@ -130,12 +131,19 @@ func (f *fakeClient) GetTopRatedShows(p int, lang string) (*models.ShowDiscoverR
 func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, error) {
 	f.seen("show bundle", lang)
 	f.bundleCalls = append(f.bundleCalls, id)
-	if f.bundleErr != nil {
-		return nil, f.bundleErr
+	if err := f.detailError(id); err != nil {
+		return nil, err
 	}
 	b := &models.ShowBundle{ID: id, ExternalIDs: models.ShowExternalIDs{ImdbID: "tt000", TvdbID: 1}}
 	b.WatchProviders.Results = f.regions(id)
 	return b, nil
+}
+
+func (f *fakeClient) detailError(id int) error {
+	if err := f.bundleErrs[id]; err != nil {
+		return err
+	}
+	return f.bundleErr
 }
 
 // regions returns the providers of a movie or show for the regions the tests use.
@@ -484,5 +492,42 @@ func TestCommandsRequestTheLanguageOfTheRegion(t *testing.T) {
 	run(t, fake, "top") // the default region DE
 	if got := fake.langs["top"]; got != "de-DE" {
 		t.Errorf("default language = %q, want de-DE", got)
+	}
+}
+
+// Titles that are missing because of a failed request must not go unnoticed.
+func TestFailedDetailRequestsAreReported(t *testing.T) {
+	for cmd, noun := range map[string]string{"top": "movie", "popular": "movie", "shows": "show"} {
+		t.Run(cmd, func(t *testing.T) {
+			fake := &fakeClient{
+				movies: []models.Movie{movie(1, "Title A", 8.0, 5000), movie(2, "Title B", 8.0, 5000), movie(3, "Low", 3.0, 5000)},
+				shows: []models.Show{
+					{ID: 1, Name: "Title A", VoteAverage: 8, VoteCount: 5000},
+					{ID: 2, Name: "Title B", VoteAverage: 8, VoteCount: 5000},
+					{ID: 3, Name: "Low", VoteAverage: 3, VoteCount: 5000},
+				},
+				providers: map[int]models.RegionProviders{1: netflix(), 2: netflix(), 3: netflix()},
+			}
+			if out := run(t, fake, cmd); strings.Contains(out, "skipped") {
+				t.Errorf("all requests succeeded, no hint expected:\n%s", out)
+			}
+
+			limit := errors.New("API returned status 429: over the limit")
+			fake.bundleErrs = map[int]error{2: limit}
+			out := run(t, fake, cmd)
+			if want := "1 " + noun + " skipped, availability unknown (API returned status 429: over the limit)"; !strings.Contains(out, want) {
+				t.Errorf("expected %q:\n%s", want, out)
+			}
+			if !strings.Contains(out, "Title A") || !strings.Contains(out, "✓ 1 match") {
+				t.Errorf("the other title should still be shown:\n%s", out)
+			}
+
+			// now all of them fail, the first error is shown
+			fake.bundleErrs = map[int]error{1: limit, 2: errors.New("timeout")}
+			out = run(t, fake, cmd)
+			if !strings.Contains(out, "✗ No matches") || !strings.Contains(out, "2 "+noun+"s skipped, availability unknown (API returned status 429: over the limit)") {
+				t.Errorf("expected the reason for the empty result:\n%s", out)
+			}
+		})
 	}
 }
