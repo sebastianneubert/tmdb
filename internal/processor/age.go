@@ -56,9 +56,23 @@ func (f *AgeFilter) Enabled() bool {
 	return f != nil && f.MaxAge > 0 && f.Lookup != nil
 }
 
-// Allows reports whether the movie may be shown. Failed lookups count as
-// "unrated", so they never let a movie through unnoticed.
+// Allows reports whether the movie may be shown and counts hidden movies for Summary.
+// Failed lookups count as "unrated", so they never let a movie through unnoticed.
 func (f *AgeFilter) Allows(movieID int) bool {
+	if f.Check(movieID) {
+		return true
+	}
+
+	if _, known := f.ages[movieID]; known {
+		f.hiddenTooOld++
+	} else {
+		f.hiddenUnrated++
+	}
+	return false
+}
+
+// Check is Allows without counting the movie for Summary.
+func (f *AgeFilter) Check(movieID int) bool {
 	if !f.Enabled() {
 		return true
 	}
@@ -74,21 +88,12 @@ func (f *AgeFilter) Allows(movieID int) bool {
 		f.ages[movieID] = age
 	}
 
-	if filters.MeetsAgeLimit(age, known, f.MaxAge, f.IncludeUnrated) {
-		return true
-	}
-
-	if known {
-		f.hiddenTooOld++
-	} else {
-		f.hiddenUnrated++
-	}
-	return false
+	return filters.MeetsAgeLimit(age, known, f.MaxAge, f.IncludeUnrated)
 }
 
 // AgeLabel returns the age recommendation of a movie as shown in the output (e.g. "12+").
 // It is "" if the filter is off or the age of the movie is not known, so callers can
-// simply skip empty labels. Ages are only known for movies that went through Allows.
+// simply skip empty labels. Ages are only known for movies that went through Allows or Check.
 func (f *AgeFilter) AgeLabel(movieID int) string {
 	if f == nil {
 		return ""

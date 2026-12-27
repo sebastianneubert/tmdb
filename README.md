@@ -91,9 +91,30 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 # Search for movies with "star" in the title like Star Wars, Star Trek, etc.
 ./tmdb search star
 
+# Also list the movies that were filtered out, and why (works for search and actor)
+./tmdb search star -v
+
 # Show top rated shows
 ./tmdb shows --min-rating 8.0
 ```
+
+## Why is a movie not shown?
+
+`search` and `actor` tell you how many movies each filter removed. `--verbose` (`-v`) also lists the 20 of them with
+the most votes, all reasons, and where they are available to stream, rent or buy:
+
+```
+Filtered out 3:
+    2  too few votes (min. 1000)
+    1  not on your providers
+
+  Movie A (2006)   6.8    5120 votes  ✗ not on your providers          → WOW · rent: Apple TV
+  Movie B (2019)   7.1      42 votes  ✗ too few votes                  → Netflix
+  Movie C (2014)   3.2      12 votes  ✗ too few votes, rating too low  → not available in DE
+```
+
+In the summary every movie counts once, with the first reason. `-v` needs up to one extra API request per listed movie
+(two with `--max-age`).
 
 ## Age Rating Filter
 

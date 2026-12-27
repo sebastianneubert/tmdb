@@ -42,7 +42,7 @@ func (c *Client) GetShowWatchProviders(showID int, region string) (models.Region
 		return providers, nil
 	}
 
-	return models.RegionProviders{}, fmt.Errorf("no provider data for region %s", region)
+	return models.RegionProviders{}, fmt.Errorf("%w for region %s", models.ErrNoProviderData, region)
 }
 
 func (c *Client) GetShowExternalIDs(showID int) (models.ShowExternalIDs, error) {

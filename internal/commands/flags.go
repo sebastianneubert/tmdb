@@ -28,6 +28,12 @@ func registerAgeFlags(cmd *cobra.Command, maxAge *int, includeUnrated *bool) {
 		"With --max-age: also show movies that have no age rating in the watch region")
 }
 
+// registerVerboseFlag registers --verbose on a command.
+func registerVerboseFlag(cmd *cobra.Command, verbose *bool) {
+	cmd.Flags().BoolVarP(verbose, "verbose", "v", false,
+		fmt.Sprintf("Also list movies that were filtered out, and why (max. %d)", maxHiddenMovies))
+}
+
 // resolveAgeFlags combines config values with command-line overrides.
 func resolveAgeFlags(cmd *cobra.Command, cfg config.Config, maxAgeFlag int, includeUnratedFlag bool) (maxAge int, includeUnrated bool) {
 	maxAge = cfg.MaxAge

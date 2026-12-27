@@ -150,9 +150,10 @@ func TestActorFilmographyNothingMatches(t *testing.T) {
 	if !strings.Contains(out, "No movies found for Solo Star") {
 		t.Errorf("expected no-results message:\n%s", out)
 	}
-	// only the movie that passed the rating filter counts as checked
-	if !strings.Contains(out, "Checked 1 movies meeting criteria") {
-		t.Errorf("unexpected checked count:\n%s", out)
+	for _, want := range []string{"Filtered out 2:", "1  rating too low (min. 7.5)", "1  not on your providers"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q:\n%s", want, out)
+		}
 	}
 }
 

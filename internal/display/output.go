@@ -22,15 +22,11 @@ func PrintSearchResultsSummary(searchType string, resultsFound int) {
 	}
 }
 
-// PrintSearchNoResults prints a detailed "no results" message for search queries
-func PrintSearchNoResults(query string, moviesChecked int, minRating float64, minVotes int) {
+// PrintSearchNoResults prints the "no results" message for search queries
+func PrintSearchNoResults(query string, moviesChecked int) {
 	DisplaySeparator()
 	fmt.Printf("No movies found for \"%s\" that meet criteria and are available on your providers.\n", query)
 	fmt.Printf("(Checked %d movies from search results)\n", moviesChecked)
-	fmt.Println("\nTry:")
-	fmt.Printf("  - Lowering --min-rating (current: %.1f)\n", minRating)
-	fmt.Printf("  - Lowering --min-votes (current: %d)\n", minVotes)
-	fmt.Printf("  - Adding more --providers\n")
 }
 
 // PrintSearchCompleteMessage prints the completion message for search results

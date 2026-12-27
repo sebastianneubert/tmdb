@@ -24,6 +24,7 @@ var (
 	actorList           bool
 	actorMaxAge         int
 	actorIncludeUnrated bool
+	actorVerbose        bool
 )
 
 var actorCmd = &cobra.Command{
@@ -42,7 +43,8 @@ Examples:
   tmdb actor "Leonardo DiCaprio"
   tmdb actor "Tom" 1
   tmdb actor "Megan Fox" 2
-  tmdb actor "Tom Hanks" --genre Action`,
+  tmdb actor "Tom Hanks" --genre Action
+  tmdb actor "Tom Hanks" -v`,
 }
 
 func init() {
@@ -54,6 +56,7 @@ func init() {
 	actorCmd.Flags().StringVar(&actorGenre, "genre", "", "Filter by genre (name in your language, English name or ID)")
 	actorCmd.Flags().BoolVar(&actorList, "list", false, "List actors instead of fetching filmography")
 	registerAgeFlags(actorCmd, &actorMaxAge, &actorIncludeUnrated)
+	registerVerboseFlag(actorCmd, &actorVerbose)
 }
 
 func runActor(cmd *cobra.Command, args []string) error {
@@ -252,32 +255,20 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 	}
 
 	resultsFound := 0
-	moviesChecked := 0
+	filter := &movieFilter{
+		client:           client,
+		region:           finalRegion,
+		minRating:        finalMinRating,
+		minVotes:         finalMinVotes,
+		desiredProviders: desiredProviders,
+		genre:            genreFilter,
+		genreMap:         genreMap,
+		age:              ageFilter,
+	}
 
 	for _, movie := range credits.Cast {
-		if !filters.MeetsRatingCriteria(movie.VoteAverage, movie.VoteCount, finalMinRating, finalMinVotes) {
-			continue
-		}
-
-		moviesChecked++
-
-		providerData, err := client.GetWatchProviders(movie.ID, finalRegion)
-		if err != nil {
-			continue
-		}
-
-		availableProviders, isAvailable := filters.CheckAvailability(providerData, desiredProviders)
-		if !isAvailable {
-			continue
-		}
-
-		// Apply genre filter
-		if genreFilter != "" && !filters.FilterByGenre(&movie, genreFilter, genreMap) {
-			continue
-		}
-
-		// Age filter last: it costs one extra API call per movie
-		if !ageFilter.Allows(movie.ID) {
+		availableProviders, ok := filter.allows(&movie)
+		if !ok {
 			continue
 		}
 
@@ -319,14 +310,11 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 	}
 
 	display.DisplaySeparator()
-	if summary := ageFilter.Summary(); summary != "" {
-		fmt.Println(summary)
-	}
 	if resultsFound == 0 {
 		fmt.Printf("No movies found for %s.\n", actor.Name)
-		fmt.Printf("(Checked %d movies meeting criteria)\n", moviesChecked)
 	} else {
 		fmt.Printf("Found %d movies starring %s.\n", resultsFound, actor.Name)
 	}
+	filter.printHidden(actorVerbose)
 	return nil
 }

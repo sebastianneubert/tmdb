@@ -79,7 +79,7 @@ func TestPrintSearchResultsSummaryNoResults(t *testing.T) {
 
 func TestPrintSearchNoResults(t *testing.T) {
 	output := captureOutput(func() {
-		display.PrintSearchNoResults("Matrix", 15, 7.0, 500)
+		display.PrintSearchNoResults("Matrix", 15)
 	})
 
 	if !strings.Contains(output, "Matrix") {
@@ -87,18 +87,6 @@ func TestPrintSearchNoResults(t *testing.T) {
 	}
 	if !strings.Contains(output, "15") {
 		t.Error("Output should contain movies checked count")
-	}
-	if !strings.Contains(output, "7.0") {
-		t.Error("Output should contain min rating")
-	}
-	if !strings.Contains(output, "500") {
-		t.Error("Output should contain min votes")
-	}
-	if !strings.Contains(output, "--min-rating") {
-		t.Error("Output should contain suggestion about min-rating flag")
-	}
-	if !strings.Contains(output, "--min-votes") {
-		t.Error("Output should contain suggestion about min-votes flag")
 	}
 }
 

@@ -21,7 +21,7 @@ type fakeClient struct {
 	genres    []models.Genre
 	genresEN  []models.Genre // returned for en-US; falls back to genres if nil
 	movies    []models.Movie
-	providers map[int]models.RegionProviders // movie ID -> providers (missing = API error)
+	providers map[int]models.RegionProviders // movie ID -> providers (missing = no data)
 	releases  map[int]string                 // movie ID -> certification in DE
 	shows     []models.Show
 	provList  []models.ProviderInfo
@@ -35,6 +35,9 @@ type fakeClient struct {
 	creditsFor []int          // actor IDs GetActorCredits was called with
 
 	langs map[string]string // language or region the last call of a method used, by method name
+
+	providerCalls []int // movie IDs GetWatchProviders was called with
+	providerErr   error // returned by GetWatchProviders to simulate an API failure
 
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
@@ -92,9 +95,13 @@ func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.Disco
 
 func (f *fakeClient) GetWatchProviders(id int, region string) (models.RegionProviders, error) {
 	f.seen("providers", region)
+	f.providerCalls = append(f.providerCalls, id)
+	if f.providerErr != nil {
+		return models.RegionProviders{}, f.providerErr
+	}
 	p, ok := f.providers[id]
 	if !ok {
-		return models.RegionProviders{}, errors.New("no data")
+		return models.RegionProviders{}, models.ErrNoProviderData
 	}
 	return p, nil
 }
