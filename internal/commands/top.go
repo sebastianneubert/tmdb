@@ -46,7 +46,10 @@ func runTop(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
-	genreList, genreMap := LoadGenres(client, config.LanguageForRegion(finalRegion), topGenre != "")
+	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), topGenre)
+	if err != nil {
+		return err
+	}
 
 	title := "Top Rated Movies"
 	if topYear > 0 {

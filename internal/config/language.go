@@ -18,7 +18,7 @@ var regionLanguages = map[string]string{
 	"JP": "ja-JP", "KR": "ko-KR", "CN": "zh-CN", "TW": "zh-TW",
 }
 
-// LanguageForRegion returns the TMDb language for a watch region, e.g. "AT" -> "de-AT".
+// LanguageForRegion returns the TMDb language for a watch region, e.g. "AT" -> "de-DE".
 // A region that is not in the table falls back to its lower-case code ("xx" -> "xx"), which
 // is a valid language only if region and language code happen to be the same.
 func LanguageForRegion(region string) string {

@@ -80,12 +80,18 @@ func (f *MovieCommandFlags) Register(cmd *cobra.Command, includeGenre bool) {
 	}
 }
 
+// normalizeRegion returns the region code the way TMDb writes it: "us" -> "US".
+func normalizeRegion(region string) string {
+	return strings.ToUpper(strings.TrimSpace(region))
+}
+
 // Resolve returns the final values by combining config defaults with any command-line overrides
 func (f *MovieCommandFlags) Resolve(cmd *cobra.Command, cfg config.Config) (region, providers string, minRating float64, minVotes, timeout int, genre string) {
 	region = cfg.Region
 	if cmd.Flags().Changed("region") {
 		region = f.Region
 	}
+	region = normalizeRegion(region)
 
 	providers = cfg.Providers
 	if cmd.Flags().Changed("providers") {

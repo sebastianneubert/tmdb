@@ -10,7 +10,7 @@ import (
 
 const (
 	DefaultRegion       = "DE"
-	DefaultProviders    = "Netflix,DisneyPlus,Wow,RtlPlus,AmazonPrime"
+	DefaultProviders    = "Netflix,Disney Plus,Wow,Rtl+,AmazonPrime"
 	DefaultTimeout      = 20
 	DefaultAPIBaseURL   = "https://api.themoviedb.org/3"
 	DefaultMinRating    = 7.5

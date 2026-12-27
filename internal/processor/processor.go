@@ -49,6 +49,7 @@ type ProcessMovieFunc func(*models.Movie, []string, []string) error
 type FetchFunc func(page int) (*models.DiscoverResponse, error)
 
 // Process fetches movies page by page, applies all filters, and calls processFunc for each matching movie
+// It returns an error if the first page cannot be fetched; failures of later pages are only warnings.
 // The apiCall parameter allows different API endpoints (top-rated, popular, search, etc.)
 // The processFunc parameter allows different display/processing logic per command
 func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFunc) error {
@@ -59,6 +60,10 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 
 		resp, err := apiCall(page)
 		if err != nil {
+			if page == 1 {
+				// Nothing was loaded: most likely a wrong API key or no connection.
+				return fmt.Errorf("fetching page 1: %w", err)
+			}
 			fmt.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
 		}

@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
@@ -65,6 +66,12 @@ func TestCheckAvailability(t *testing.T) {
 		{"amazonprime shortcut matches Prime Video", flatrate("Amazon Prime Video"), "AmazonPrime", []string{"Amazon Prime Video"}, true},
 		{"amazon shortcut does not match other Amazon channels", flatrate("Amazon Channel X"), "Amazon", []string{}, false},
 		{"names must match completely", flatrate("Netflix Basic"), "Netflix", []string{}, false},
+		{"spelling without space", flatrate("Disney Plus"), "DisneyPlus", []string{"Disney Plus"}, true},
+		{"plus sign instead of Plus", flatrate("Disney Plus"), "Disney+", []string{"Disney Plus"}, true},
+		{"Plus instead of plus sign", flatrate("RTL+"), "RtlPlus", []string{"RTL+"}, true},
+		{"channels of a provider are not the provider", flatrate("RTL+ Max Amazon Channel"), "RtlPlus", []string{}, false},
+		{"default providers", flatrate("Netflix", "Disney Plus", "WOW", "RTL+", "Amazon Prime Video"), config.DefaultProviders,
+			[]string{"Netflix", "Disney Plus", "WOW", "RTL+", "Amazon Prime Video"}, true},
 		{"rent and buy do not count as streaming", models.RegionProviders{
 			Rent: []models.Provider{{ProviderName: "Netflix"}},
 			Buy:  []models.Provider{{ProviderName: "Netflix"}},

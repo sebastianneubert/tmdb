@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -32,10 +33,62 @@ func TestGenreFlagAcceptsLocalAndEnglishNames(t *testing.T) {
 	}
 }
 
-func TestGenreFlagUnknownNameFindsNothing(t *testing.T) {
-	out := run(t, genreFixture(), "top", "--genre", "Western")
-	if strings.Contains(out, "Krimi Film") || strings.Contains(out, "Drama Film") {
-		t.Errorf("no movie has this genre:\n%s", out)
+func TestGenreFlagUnknownNameIsAnError(t *testing.T) {
+	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "x"}} {
+		msg := runFails(t, genreFixture(), append(args, "--genre", "Westren")...)
+		if !strings.Contains(msg, `unknown genre "Westren"`) || !strings.Contains(msg, "tmdb genres") {
+			t.Errorf("%v: unexpected error %q", args, msg)
+		}
+	}
+}
+
+func TestGenreFlagWhenTheGenreRequestFails(t *testing.T) {
+	fake := genreFixture()
+	fake.genreErr = errors.New("timeout")
+	if msg := runFails(t, fake, "top", "--genre", "Krimi"); !strings.Contains(msg, "timeout") {
+		t.Errorf("expected the reason, got %q", msg)
+	}
+	// IDs work without the genre list, and without a filter the genres are only missing in the output
+	if out := run(t, fake, "top", "--genre", "80"); !strings.Contains(out, "Krimi Film") || strings.Contains(out, "Drama Film") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+	if out := run(t, fake, "top"); !strings.Contains(out, "Krimi Film") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+func TestRegionIsCaseInsensitive(t *testing.T) {
+	for method, args := range map[string][]string{
+		"providers":      {"top"},
+		"show providers": {"shows"},
+		"provider list":  {"providers"},
+	} {
+		fake := genreFixture()
+		fake.shows = []models.Show{{ID: 1, Name: "Show", VoteAverage: 9, VoteCount: 5000}}
+		run(t, fake, append(args, "--region", "us")...)
+		if got := fake.langs[method]; got != "US" {
+			t.Errorf("%v: region %q, want US", args, got)
+		}
+	}
+
+	fake := genreFixture()
+	fake.actors = []models.Actor{{ID: 7, Name: "Solo Star"}}
+	fake.cast = fake.movies
+	run(t, fake, "actor", "Solo", "--region", "us")
+	if got := fake.langs["providers"]; got != "US" {
+		t.Errorf("actor: region %q, want US", got)
+	}
+}
+
+func TestRegionalTitleIsRequestedInTheRegionLanguage(t *testing.T) {
+	for region, want := range map[string]string{"US": "en-US", "AT": "de-DE", "DE": "de-DE"} {
+		for _, cmd := range []string{"top", "popular"} {
+			fake := genreFixture()
+			run(t, fake, cmd, "--region", region)
+			if got := fake.langs["title"]; got != want {
+				t.Errorf("%s --region %s: title requested in %q, want %q", cmd, region, got, want)
+			}
+		}
 	}
 }
 
