@@ -65,7 +65,7 @@ func (f *MovieCommandFlags) ResolveAge(cmd *cobra.Command, cfg config.Config) (m
 func (f *MovieCommandFlags) Register(cmd *cobra.Command, includeGenre bool) {
 	cmd.Flags().StringVarP(&f.Providers, "providers", "p", config.DefaultProviders, "Comma-separated providers")
 	cmd.Flags().StringVarP(&f.Region, "region", "r", config.DefaultRegion, "Watch region")
-	cmd.Flags().Float64Var(&f.MinRating, "min-rating", config.DefaultMinRating, "Minimum rating")
+	cmd.Flags().Float64Var(&f.MinRating, "min-rating", config.DefaultMinRating, "Minimum rating (inclusive, compared with one decimal)")
 	cmd.Flags().IntVar(&f.MinVotes, "min-votes", config.DefaultMinVotes, "Minimum votes")
 	cmd.Flags().IntVarP(&f.Timeout, "timeout", "T", config.DefaultTimeout, "Timeout in seconds")
 	if includeGenre {

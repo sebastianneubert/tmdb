@@ -167,3 +167,19 @@ func TestFailedProviderLookupIsReported(t *testing.T) {
 		t.Errorf("the availability is not known: %q", l)
 	}
 }
+
+// A movie shown as 7.5 must not be hidden by a minimum rating of 7.5.
+func TestMinRatingIsInclusiveForTheShownRating(t *testing.T) {
+	for _, args := range [][]string{{"search", "x"}, {"actor", "Solo Star"}, {"top"}, {"popular"}} {
+		movies := []models.Movie{movie(1, "Rounded Up", 7.46, 5000), movie(2, "Just Below", 7.44, 5000)}
+		fake := &fakeClient{
+			movies: movies, cast: movies,
+			actors:    []models.Actor{{ID: 7, Name: "Solo Star"}},
+			providers: map[int]models.RegionProviders{1: netflix(), 2: netflix()},
+		}
+		out := run(t, fake, args...)
+		if !strings.Contains(out, "Rounded Up") || strings.Contains(out, "Just Below") {
+			t.Errorf("%v: unexpected result:\n%s", args, out)
+		}
+	}
+}

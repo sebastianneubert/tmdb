@@ -67,7 +67,7 @@ func (f *movieFilter) allows(movie *models.Movie) (providers []string, ok bool) 
 	if movie.VoteCount < f.minVotes {
 		h.reasons = append(h.reasons, tooFewVotes)
 	}
-	if movie.VoteAverage < f.minRating {
+	if !filters.MeetsMinRating(movie.VoteAverage, f.minRating) {
 		h.reasons = append(h.reasons, ratingTooLow)
 	}
 	if !filters.FilterByGenre(movie, f.genre, f.genreMap) {

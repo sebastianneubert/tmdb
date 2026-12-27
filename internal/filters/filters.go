@@ -8,7 +8,18 @@ import (
 )
 
 func MeetsRatingCriteria(voteAverage float64, voteCount int, minRating float64, minVotes int) bool {
-	return voteAverage >= minRating && voteCount >= minVotes
+	return MeetsMinRating(voteAverage, minRating) && voteCount >= minVotes
+}
+
+// MeetsMinRating reports whether a rating reaches the minimum. Ratings are shown with one
+// decimal, so 7.46 counts as 7.5: a movie shown as 7.5 passes a minimum of 7.5.
+func MeetsMinRating(voteAverage, minRating float64) bool {
+	if voteAverage >= minRating {
+		return true
+	}
+	// Format it like the output does, because math.Round treats some values differently.
+	shown, err := strconv.ParseFloat(strconv.FormatFloat(voteAverage, 'f', 1, 64), 64)
+	return err == nil && shown >= minRating
 }
 
 func ParseProviders(input string) map[string]bool {
