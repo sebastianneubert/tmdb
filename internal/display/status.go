@@ -3,7 +3,12 @@ package display
 import (
 	"fmt"
 	"os"
+
+	"github.com/sebastianneubert/tmdb/internal/config"
 )
+
+// maxStatusWidth keeps the message on one line, because only one line can be removed again.
+const maxStatusWidth = 60
 
 var statusShown bool
 
@@ -13,7 +18,7 @@ func Status(format string, a ...any) {
 	if !statusSupported() {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "\r\x1b[K"+format, a...)
+	fmt.Fprint(os.Stderr, "\r\x1b[K"+fitWidth(fmt.Sprintf(format, a...), maxStatusWidth))
 	statusShown = true
 }
 
@@ -26,6 +31,9 @@ func ClearStatus() {
 }
 
 func statusSupported() bool {
+	if config.Get().DEBUG {
+		return false // would get mixed up with the debug output on stderr
+	}
 	info, err := os.Stderr.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("TERM") != "dumb"
 }

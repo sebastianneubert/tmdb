@@ -139,3 +139,21 @@ func TestDisplayMovieTruncationKeepsUmlautsIntact(t *testing.T) {
 		t.Errorf("expected 100 intact characters:\n%q", output)
 	}
 }
+
+func TestDisplayMovieKeepsOverviewOnOneLine(t *testing.T) {
+	output := captureOutput(func() {
+		display.DisplayMovie(display.MovieDisplay{Number: 1, Title: "T", Overview: "First.\r\n\r\nSecond.", TmdbID: 1})
+	})
+	if !strings.Contains(output, "   First. Second.\n") {
+		t.Errorf("line breaks should be replaced:\n%q", output)
+	}
+}
+
+func TestPrintHeaderDoesNotRoundTheMinimumRating(t *testing.T) {
+	for rating, want := range map[float64]string{7: "★ 7.0+", 7.5: "★ 7.5+", 7.55: "★ 7.55+"} {
+		output := captureOutput(func() { display.PrintHeader(display.SearchInfo{MinRating: rating}) })
+		if !strings.Contains(output, want) {
+			t.Errorf("%v: expected %q in %q", rating, want, output)
+		}
+	}
+}

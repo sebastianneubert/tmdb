@@ -62,7 +62,8 @@ func printCardBody(facts []string, character string, providers []string, overvie
 		Println("   as " + character)
 	}
 	Println("   " + ProviderStyle.Render("▶ "+strings.Join(providers, ", ")))
-	if overview != "" {
+	// some descriptions contain line breaks, which would break the indentation
+	if overview = strings.Join(strings.Fields(overview), " "); overview != "" {
 		Println("   " + truncateString(overview, 100))
 	}
 	Println("   " + MutedStyle.Render(strings.Join(links, "  ")))

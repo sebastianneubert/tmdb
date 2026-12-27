@@ -56,7 +56,7 @@ func PrintHiddenMovies(movies []HiddenMovie, more int) {
 		Println(line + OriginalTitleStyle.Render(padRight(reasons[i], reasonWidth)) + "  → " + m.Watch)
 	}
 	if more > 0 {
-		Printf("  … and %d more with fewer votes\n", more)
+		Printf("  … and %d more\n", more)
 	}
 }
 

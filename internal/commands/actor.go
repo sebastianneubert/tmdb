@@ -312,6 +312,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, fin
 	}
 
 	display.PrintResult(resultsFound, filter.checked(resultsFound), "movies")
+	filter.printNotChecked(resultsFound, len(credits.Cast))
 	filter.printHidden(actorVerbose)
 	return nil
 }

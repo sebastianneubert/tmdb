@@ -183,3 +183,24 @@ func TestMinRatingIsInclusiveForTheShownRating(t *testing.T) {
 		}
 	}
 }
+
+func TestStoppingAtTheMaximumIsReported(t *testing.T) {
+	fake := &fakeClient{providers: map[int]models.RegionProviders{}, actors: []models.Actor{{ID: 7, Name: "Solo Star"}}}
+	for i := 1; i <= 45; i++ {
+		fake.movies = append(fake.movies, movie(i, fmt.Sprintf("Film %02d", i), 8.0, 5000))
+		fake.providers[i] = netflix()
+	}
+	fake.cast = fake.movies
+
+	for want, args := range map[string][]string{
+		"Stopped after 5 matches, 40 more not checked.": {"search", "x", "--max", "5"},
+		"Stopped after 40 matches, 5 more not checked.": {"actor", "Solo Star"},
+	} {
+		if out := run(t, fake, args...); !strings.Contains(out, want) {
+			t.Errorf("%v: expected %q:\n%s", args, want, out)
+		}
+	}
+	if out := run(t, fake, "search", "x", "--max", "50"); strings.Contains(out, "Stopped") {
+		t.Errorf("all movies were checked:\n%s", out)
+	}
+}

@@ -59,6 +59,13 @@ func (f *movieFilter) checked(passed int) int {
 	return passed + len(f.hidden)
 }
 
+// printNotChecked tells the user that the search stopped at the maximum number of matches.
+func (f *movieFilter) printNotChecked(passed, total int) {
+	if rest := total - f.checked(passed); rest > 0 {
+		display.PrintHint(fmt.Sprintf("Stopped after %d matches, %d more not checked.", passed, rest))
+	}
+}
+
 // allows reports whether the movie passes all filters and on which of the desired providers
 // it is available. The filters that need an API request only run if all others passed.
 func (f *movieFilter) allows(movie *models.Movie) (providers []string, ok bool) {

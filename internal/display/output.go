@@ -2,6 +2,7 @@ package display
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -24,7 +25,7 @@ const separator = " · "
 // PrintHeader prints what is searched and which filters are active.
 func PrintHeader(s SearchInfo) {
 	filters := []string{
-		RatingStyle.Render(fmt.Sprintf("★ %.1f+", s.MinRating)),
+		RatingStyle.Render("★ " + formatMinRating(s.MinRating) + "+"),
 		fmt.Sprintf("%d+ votes", s.MinVotes),
 	}
 	if s.Genre != "" {
@@ -41,6 +42,15 @@ func PrintHeader(s SearchInfo) {
 
 	Printf("\n%s %s\n", s.Icon, HeadingStyle.Render(s.Title))
 	Printf("   %s\n\n", strings.Join(filters, MutedStyle.Render(separator)))
+}
+
+// formatMinRating shows at least one decimal, but does not round: 7 -> "7.0", 7.55 -> "7.55".
+func formatMinRating(rating float64) string {
+	text := strconv.FormatFloat(rating, 'f', -1, 64)
+	if !strings.Contains(text, ".") {
+		text += ".0"
+	}
+	return text
 }
 
 // joinProviders formats the comma-separated provider setting for reading.

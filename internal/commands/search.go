@@ -116,6 +116,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	display.PrintResult(resultsFound, filter.checked(resultsFound), "movies")
+	filter.printNotChecked(resultsFound, len(searchResp.Results))
 	filter.printHidden(searchVerbose)
 
 	return nil
