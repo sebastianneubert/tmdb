@@ -32,6 +32,9 @@ func RunCommand(args []string) error {
 			return err
 		}
 	}
+	if err := rootCmd.PersistentPreRunE(cmd, cmd.Flags().Args()); err != nil {
+		return err
+	}
 	if cmd.RunE != nil {
 		return cmd.RunE(cmd, cmd.Flags().Args())
 	}

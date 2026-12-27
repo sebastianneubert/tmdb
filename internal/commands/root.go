@@ -21,9 +21,23 @@ subscribed streaming services with params and filters that match your criteria.`
 	SilenceErrors: true,
 	// Runs after the arguments were validated: from here on an error is not a usage
 	// problem, so the usage text is only shown for wrong arguments and flags.
-	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
+		return checkRegion(cmd)
 	},
+}
+
+// checkRegion reports a wrong region before the first request. TMDb would just answer in
+// English or find nothing. Commands without --region do not use the region.
+func checkRegion(cmd *cobra.Command) error {
+	flag := cmd.Flags().Lookup("region")
+	if flag == nil {
+		return nil
+	}
+	if flag.Changed {
+		return config.CheckRegion(flag.Value.String())
+	}
+	return config.CheckRegion(config.Get().Region)
 }
 
 func init() {

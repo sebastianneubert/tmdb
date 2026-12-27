@@ -33,6 +33,7 @@ go build -o tmdb cmd/main.go # or make build
     # tmdb version 0.7.0
     # use the tmdb providers command to get a list of available providers for your region
     PROVIDERS="Netflix,Disney Plus,Wow,Rtl+,AmazonPrime"
+    # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions
     REGION=DE
     MIN_RATING=7.5
     MIN_VOTES=1000
@@ -101,8 +102,9 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 `top` and `shows` are sorted by the TMDb rating, `popular` by the popularity on TMDb. Ratings are always those of TMDb,
 its API has no IMDb ratings.
 
-Titles and descriptions are in the language of your region. Descriptions and genre names that TMDb does not have in that
-language are shown in English.
+Titles and descriptions are in the language of your region: `REGION=AT` means German, `BE` Dutch, `CL` Spanish. Regions
+whose language has hardly any texts on TMDb are shown in English. The same goes for single descriptions and genre names
+that TMDb does not have in your language.
 
 All three load at most the first 100 titles that match your filters and show up to 40 of them. So a title that is not
 listed can still be available: use stricter filters, or look for it with `tmdb search`. `top` and `popular` tell you if

@@ -138,14 +138,27 @@ func TestSetupAsksAgainForInvalidInput(t *testing.T) {
 	}
 }
 
+func TestSetupAsksAgainForAnInvalidRegion(t *testing.T) {
+	path, output, err := runSetup(t, testTemplate, "key\n\nGermany\nAT\n\n\n")
+	if err != nil {
+		t.Fatalf("Setup failed: %v\noutput:\n%s", err, output)
+	}
+	if !strings.Contains(output, `invalid region "Germany"`) {
+		t.Errorf("expected an explanation, got:\n%s", output)
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "REGION=AT\n") {
+		t.Errorf("expected REGION=AT, got:\n%s", data)
+	}
+}
+
 func TestSetupQuotesValuesWithSpaces(t *testing.T) {
-	path, _, err := runSetup(t, testTemplate, "key\n\nDE DE\n\n\n")
+	path, _, err := runSetup(t, "TMDB_API_KEY=your_api_key_here\nTITLE=Matrix\n", "key\nThe Matrix\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "REGION=\"DE DE\"\n") {
+	if !strings.Contains(string(data), "TITLE=\"The Matrix\"\n") {
 		t.Errorf("values with spaces must be quoted, got:\n%s", data)
 	}
 }
