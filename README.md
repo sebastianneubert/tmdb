@@ -11,7 +11,7 @@ help you find movies and shows you might have missed.
 ```bash
 tmdb actor "Leonardo DiCaprio"
 ```
-![tmdb-actor-example](docs/example.png)
+![Movies with Leonardo DiCaprio on the configured streaming services, with rating, genres, role and links](docs/example.png)
 
 ## Build and Install
 
@@ -91,9 +91,25 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 # Search for movies with "star" in the title like Star Wars, Star Trek, etc.
 ./tmdb search star
 
+# Also list the movies that were filtered out, and why (works for search and actor)
+./tmdb search star -v
+
 # Show top rated shows
 ./tmdb shows --min-rating 8.0
 ```
+
+## Why is a movie not shown?
+
+`search` and `actor` tell you how many movies each filter removed. `--verbose` (`-v`) also lists the 20 of them with
+the most votes, all reasons, and where they are available to stream, rent or buy:
+
+```bash
+tmdb search hecke -v --min-rating 6
+```
+![Seven movies that were filtered out, each with rating, votes, the reasons and where it is available](docs/filtered-out.png)
+
+In the summary every movie counts once, with the first reason. `-v` needs up to one extra API request per listed movie
+(two with `--max-age`).
 
 ## Age Rating Filter
 
@@ -108,7 +124,7 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 ```
 
 - The age rating is taken from TMDb's release data of the watch region (`--region`), e.g. FSK for `DE`, MPA/BBFC for `US`/`GB`. If a movie has several releases with different ratings, the strictest one counts.
-- While the filter is active, every listed movie shows its age rating (e.g. `Age rating: 12+`) if one is known.
+- While the filter is active, every listed movie shows its age rating (e.g. `age 12+`) if one is known.
 - Movies without an age rating in that region are hidden as well. Use `--include-unrated` (or `INCLUDE_UNRATED=true`) to show them anyway.
 - Non-numeric ratings are mapped to ages: `G`/`U` = 0, `PG` = 10, `PG-13` = 13, `R` = 17, `NC-17` = 18.
 - `--max-age 0` (the default) switches the filter off. The filter needs one extra API request per movie that passed all other filters.
@@ -120,16 +136,16 @@ When searching for an actor that returns multiple results (e.g., "Tom" returns m
 1. **Without index**: Shows a list of matching actors
    ```bash
    tmdb actor "tom"
-   # Output shows: [1] Tom Hanks, [2] Tom Hardy, [3] Tom Cruise, etc.
    ```
+   ![The 15 most popular actors named Tom, with the movies and shows they are known for](docs/actor-list.png)
 
 2. **With index**: Directly selects and fetches filmography for a specific actor
    ```bash
-   tmdb actor "tom" 1        # Fetch Tom Hanks filmography
-   tmdb actor "tom" 3        # Fetch Tom Cruise filmography
+   tmdb actor "tom" 1        # Fetch Tom Cruise filmography
+   tmdb actor "tom" 3        # Fetch Tom Holland filmography
    ```
 
-The index corresponds to the order shown in the search results (1-based indexing).
+The index is the number shown in the list. The order can change, because it depends on the current popularity on TMDb.
 
 ## Missing Features
 

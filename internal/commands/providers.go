@@ -50,7 +50,7 @@ func runProviders(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	fmt.Printf("📺 Fetching streaming providers for %s...\n\n", region)
+	display.Status("Fetching streaming providers…")
 
 	resp, err := client.GetWatchProviderList(region)
 	if err != nil {
@@ -58,7 +58,7 @@ func runProviders(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(resp.Results) == 0 {
-		fmt.Println("No providers found.")
+		display.PrintNothingFound("No providers found for region " + region)
 		return nil
 	}
 
@@ -79,26 +79,23 @@ func runProviders(cmd *cobra.Command, args []string) error {
 			}
 		}
 		if len(shown) == 0 {
-			fmt.Printf("No providers matching %q in %s.\n", providersSearch, region)
+			display.PrintNothingFound(fmt.Sprintf("No providers matching %q in %s", providersSearch, region))
 			return nil
 		}
 	}
 
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
-	fmt.Printf("Streaming Providers in %s (%d shown, %d total)\n", region, len(shown), len(all))
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
-
-	for _, p := range shown {
-		marker := " "
-		if matchesProvider(p.Name, desired) {
-			marker = "✓"
-		}
-		line := fmt.Sprintf("%s %-35s %-6d", marker, p.Name, p.ID)
-		display.Println(display.ProviderStyle.Render(line))
+	rows := make([]display.IDRow, len(shown))
+	for i, p := range shown {
+		rows[i] = display.IDRow{Name: p.Name, ID: p.ID, Marked: matchesProvider(p.Name, desired)}
 	}
-
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
-	fmt.Printf("\nCurrent providers setting: %s\n", cfg.Providers)
+	description := fmt.Sprintf("%d providers, ✓ = in your settings", len(all))
+	if len(shown) < len(all) {
+		description = fmt.Sprintf("%d of %s", len(shown), description)
+	}
+	display.PrintListHeader("📺", "Streaming Providers in "+region, description)
+	display.PrintIDRows(rows, 1)
+	display.Println()
+	display.PrintHint("Your providers: " + strings.ReplaceAll(cfg.Providers, ",", ", "))
 
 	// Report entries of the current setting that match no provider in this region.
 	var unmatched []string
@@ -118,11 +115,9 @@ func runProviders(cmd *cobra.Command, args []string) error {
 	sort.Strings(unmatched)
 
 	if len(unmatched) > 0 {
-		fmt.Println("\n⚠️  These entries match no TMDb provider name and will never find anything:")
-		for _, entry := range unmatched {
-			fmt.Printf("   %s\n", entry)
-		}
-		fmt.Println("   Use the names from the list above, e.g. tmdb top --providers \"Netflix,Disney Plus\"")
+		display.Println()
+		display.PrintWarning("Not known in " + region + ", will never match: " + strings.Join(unmatched, ", "))
+		display.PrintHint("Use the names from the list, e.g. --providers \"Netflix,Disney Plus\"")
 	}
 
 	return nil

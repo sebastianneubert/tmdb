@@ -2,39 +2,95 @@ package display
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
-// PrintSearchStartMessage prints the initial search/query message
-func PrintSearchStartMessage(searchType string, minRating float64, minVotes int, providers, region string) {
-	fmt.Printf("Searching TMDb's %s...\n", searchType)
-	fmt.Printf("Criteria: Min Rating: %.1f | Min Votes: %d\n", minRating, minVotes)
-	fmt.Printf("Filtering for [%s] in region [%s]\n\n", providers, strings.ToUpper(region))
+// SearchInfo describes a search and its filters for the header.
+type SearchInfo struct {
+	Icon      string
+	Title     string
+	MinRating float64
+	MinVotes  int
+	Region    string
+	Providers string // comma-separated, as configured
+	Genre     string // empty = all
+	// MaxAge is the age limit, 0 = off.
+	MaxAge         int
+	IncludeUnrated bool
 }
 
-// PrintSearchResultsSummary prints the final results summary
-func PrintSearchResultsSummary(searchType string, resultsFound int) {
-	DisplaySeparator()
-	if resultsFound == 0 {
-		fmt.Printf("No %s found matching criteria.\n", searchType)
-	} else {
-		fmt.Printf("Displayed %d %s.\n", resultsFound, searchType)
+const separator = " · "
+
+// PrintHeader prints what is searched and which filters are active.
+func PrintHeader(s SearchInfo) {
+	filters := []string{
+		RatingStyle.Render("★ " + formatMinRating(s.MinRating) + "+"),
+		fmt.Sprintf("%d+ votes", s.MinVotes),
 	}
+	if s.Genre != "" {
+		filters = append(filters, s.Genre)
+	}
+	if s.MaxAge > 0 {
+		age := fmt.Sprintf("up to age %d", s.MaxAge)
+		if s.IncludeUnrated {
+			age += " or unrated"
+		}
+		filters = append(filters, AgeRatingStyle.Render(age))
+	}
+	filters = append(filters, strings.ToUpper(s.Region), ProviderStyle.Render(joinProviders(s.Providers)))
+
+	Printf("\n%s %s\n", s.Icon, HeadingStyle.Render(s.Title))
+	Printf("   %s\n\n", strings.Join(filters, MutedStyle.Render(separator)))
 }
 
-// PrintSearchNoResults prints a detailed "no results" message for search queries
-func PrintSearchNoResults(query string, moviesChecked int, minRating float64, minVotes int) {
-	DisplaySeparator()
-	fmt.Printf("No movies found for \"%s\" that meet criteria and are available on your providers.\n", query)
-	fmt.Printf("(Checked %d movies from search results)\n", moviesChecked)
-	fmt.Println("\nTry:")
-	fmt.Printf("  - Lowering --min-rating (current: %.1f)\n", minRating)
-	fmt.Printf("  - Lowering --min-votes (current: %d)\n", minVotes)
-	fmt.Printf("  - Adding more --providers\n")
+// formatMinRating shows at least one decimal, but does not round: 7 -> "7.0", 7.55 -> "7.55".
+func formatMinRating(rating float64) string {
+	text := strconv.FormatFloat(rating, 'f', -1, 64)
+	if !strings.Contains(text, ".") {
+		text += ".0"
+	}
+	return text
 }
 
-// PrintSearchCompleteMessage prints the completion message for search results
-func PrintSearchCompleteMessage(resultsFound, moviesChecked int) {
-	DisplaySeparator()
-	fmt.Printf("Search complete: Displayed %d movies (out of %d checked).\n", resultsFound, moviesChecked)
+// joinProviders formats the comma-separated provider setting for reading.
+func joinProviders(setting string) string {
+	names := strings.Split(setting, ",")
+	for i := range names {
+		names[i] = strings.TrimSpace(names[i])
+	}
+	return strings.Join(names, ", ")
+}
+
+// PrintResult prints how many titles matched. noun is the plural, e.g. "movies".
+// checked is the number of titles that were filtered, 0 = not known.
+func PrintResult(found, checked int, noun string) {
+	text := "No matches"
+	switch {
+	case found == 1:
+		text = "1 match"
+	case found > 1:
+		text = fmt.Sprintf("%d matches", found)
+	}
+	if checked == 1 {
+		text += " in 1 " + strings.TrimSuffix(noun, "s")
+	} else if checked > 1 {
+		text += fmt.Sprintf(" in %d %s", checked, noun)
+	}
+
+	if found == 0 {
+		PrintNothingFound(text)
+		return
+	}
+	Println(SuccessStyle.Render("✓ " + text))
+}
+
+// PrintNothingFound prints a message for an empty result.
+func PrintNothingFound(text string) {
+	Println(FailureStyle.Render("✗ " + text))
+}
+
+// PrintHint prints a secondary line below a result.
+func PrintHint(text string) {
+	Println("  " + MutedStyle.Render(text))
 }

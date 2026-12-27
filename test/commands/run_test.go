@@ -21,7 +21,7 @@ type fakeClient struct {
 	genres    []models.Genre
 	genresEN  []models.Genre // returned for en-US; falls back to genres if nil
 	movies    []models.Movie
-	providers map[int]models.RegionProviders // movie ID -> providers (missing = API error)
+	providers map[int]models.RegionProviders // movie ID -> providers (missing = no data)
 	releases  map[int]string                 // movie ID -> certification in DE
 	shows     []models.Show
 	provList  []models.ProviderInfo
@@ -35,6 +35,9 @@ type fakeClient struct {
 	creditsFor []int          // actor IDs GetActorCredits was called with
 
 	langs map[string]string // language or region the last call of a method used, by method name
+
+	providerCalls []int // movie IDs GetWatchProviders was called with
+	providerErr   error // returned by GetWatchProviders to simulate an API failure
 
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
@@ -92,9 +95,13 @@ func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.Disco
 
 func (f *fakeClient) GetWatchProviders(id int, region string) (models.RegionProviders, error) {
 	f.seen("providers", region)
+	f.providerCalls = append(f.providerCalls, id)
+	if f.providerErr != nil {
+		return models.RegionProviders{}, f.providerErr
+	}
 	p, ok := f.providers[id]
 	if !ok {
-		return models.RegionProviders{}, errors.New("no data")
+		return models.RegionProviders{}, models.ErrNoProviderData
 	}
 	return p, nil
 }
@@ -382,7 +389,7 @@ func TestShows(t *testing.T) {
 	if !strings.Contains(out, "Great Series") || strings.Contains(out, "Bad Series") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
-	if !strings.Contains(out, "Displayed 1 top-rated TV shows") {
+	if !strings.Contains(out, "✓ 1 match") {
 		t.Errorf("expected summary:\n%s", out)
 	}
 }
@@ -390,7 +397,7 @@ func TestShows(t *testing.T) {
 func TestGenresSortedByName(t *testing.T) {
 	fake := &fakeClient{genres: []models.Genre{{ID: 2, Name: "Western"}, {ID: 1, Name: "Action"}, {ID: 3, Name: "Drama"}}}
 	out := run(t, fake, "genres")
-	if !strings.Contains(out, "3 total") {
+	if !strings.Contains(out, "3 genres") {
 		t.Errorf("expected total count:\n%s", out)
 	}
 	if strings.Index(out, "Action") > strings.Index(out, "Drama") {
@@ -405,12 +412,12 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 	if !strings.Contains(out, "✓ Netflix") {
 		t.Errorf("configured provider should be marked:\n%s", out)
 	}
-	if strings.Contains(out, "match no TMDb provider name") {
+	if strings.Contains(out, "will never match") {
 		t.Errorf("Netflix exists, no warning expected:\n%s", out)
 	}
 
 	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "providers")
-	if !strings.Contains(out, "match no TMDb provider name") {
+	if !strings.Contains(out, "will never match: netflix") {
 		t.Errorf("expected warning for unknown provider:\n%s", out)
 	}
 }

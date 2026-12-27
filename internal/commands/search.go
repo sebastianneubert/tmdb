@@ -15,6 +15,7 @@ var searchFlags = MovieCommandFlags{}
 
 var (
 	searchMaxResults int
+	searchVerbose    bool
 )
 
 var searchCmd = &cobra.Command{
@@ -25,7 +26,8 @@ var searchCmd = &cobra.Command{
 Examples:
   tmdb search "star"
   tmdb search "star wars" --min-rating 7.0
-  tmdb search "matrix" --region US --providers Netflix,Amazon --genre Action`,
+  tmdb search "matrix" --region US --providers Netflix,Amazon --genre Action
+  tmdb search "star" -v`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: runSearch,
 }
@@ -34,6 +36,7 @@ func init() {
 	searchFlags.Register(searchCmd, true)
 	searchFlags.RegisterAge(searchCmd)
 	searchCmd.Flags().IntVar(&searchMaxResults, "max", 20, "Maximum results to display")
+	registerVerboseFlag(searchCmd, &searchVerbose)
 }
 
 func runSearch(cmd *cobra.Command, args []string) error {
@@ -55,10 +58,18 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 	ageFilter := processor.NewAgeFilter(client, finalRegion, maxAge, includeUnrated)
 
-	fmt.Printf("🔍 Searching for: \"%s\"\n", query)
-	fmt.Printf("Criteria: Min Rating: %.1f | Min Votes: %d\n", finalMinRating, finalMinVotes)
-	fmt.Printf("Filtering for [%s] in region [%s]\n\n", finalProviders, strings.ToUpper(finalRegion))
-	printAgeFilterNotice(maxAge, includeUnrated, finalRegion)
+	display.PrintHeader(display.SearchInfo{
+		Icon:           "🔍",
+		Title:          query,
+		MinRating:      finalMinRating,
+		MinVotes:       finalMinVotes,
+		Region:         finalRegion,
+		Providers:      finalProviders,
+		Genre:          searchGenre,
+		MaxAge:         maxAge,
+		IncludeUnrated: includeUnrated,
+	})
+	display.Status("Searching…")
 
 	searchResp, err := client.SearchMovie(query, config.LanguageForRegion(finalRegion), finalRegion)
 	if err != nil {
@@ -66,45 +77,32 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(searchResp.Results) == 0 {
-		fmt.Printf("No movies found for \"%s\"\n", query)
+		display.PrintNothingFound(fmt.Sprintf("No movies found for %q", query))
 		return nil
 	}
 
-	fmt.Printf("Found %d movies, filtering...\n\n", len(searchResp.Results))
-
 	fetcher := display.NewDetailsFetcher(client, finalRegion, genreList)
 	resultsFound := 0
+	filter := &movieFilter{
+		client:           client,
+		region:           finalRegion,
+		minRating:        finalMinRating,
+		minVotes:         finalMinVotes,
+		desiredProviders: desiredProviders,
+		genre:            searchGenre,
+		genreMap:         genreMap,
+		age:              ageFilter,
+	}
 
-	for _, movie := range searchResp.Results {
+	for i, movie := range searchResp.Results {
 		if resultsFound >= searchMaxResults {
 			break
 		}
 
-		// Use processor pattern for filtering
+		display.Status("Filtering %d/%d…", i+1, len(searchResp.Results))
 		m := movie
-
-		// Apply rating and vote filters
-		if !filters.MeetsRatingCriteria(m.VoteAverage, m.VoteCount, finalMinRating, finalMinVotes) {
-			continue
-		}
-
-		// Check streaming availability
-		providerData, err := client.GetWatchProviders(m.ID, finalRegion)
-		if err != nil {
-			continue
-		}
-
-		availableProviders, isAvailable := filters.CheckAvailability(providerData, desiredProviders)
-		if !isAvailable {
-			continue
-		}
-
-		if searchGenre != "" && !filters.FilterByGenre(&m, searchGenre, genreMap) {
-			continue
-		}
-
-		// Age filter last: it costs one extra API call per movie
-		if !ageFilter.Allows(m.ID) {
+		availableProviders, ok := filter.allows(&m)
+		if !ok {
 			continue
 		}
 
@@ -117,15 +115,9 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		display.DisplayMovie(movieDisplay)
 	}
 
-	if summary := ageFilter.Summary(); summary != "" {
-		fmt.Println(summary)
-	}
-
-	if resultsFound == 0 {
-		display.PrintSearchNoResults(query, len(searchResp.Results), finalMinRating, finalMinVotes)
-	} else {
-		display.PrintSearchCompleteMessage(resultsFound, len(searchResp.Results))
-	}
+	display.PrintResult(resultsFound, filter.checked(resultsFound), "movies")
+	filter.printNotChecked(resultsFound, len(searchResp.Results))
+	filter.printHidden(searchVerbose)
 
 	return nil
 }

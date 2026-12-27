@@ -3,7 +3,6 @@ package commands
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
@@ -38,7 +37,7 @@ func runGenres(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	fmt.Printf("🎭 Fetching movie genres...\n\n")
+	display.Status("Fetching genres…")
 
 	language := genresLanguage
 	if language == "" {
@@ -51,7 +50,7 @@ func runGenres(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(genreResp.Genres) == 0 {
-		fmt.Println("No genres found.")
+		display.PrintNothingFound("No genres found")
 		return nil
 	}
 
@@ -60,32 +59,14 @@ func runGenres(cmd *cobra.Command, args []string) error {
 		return genreResp.Genres[i].Name < genreResp.Genres[j].Name
 	})
 
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
-	fmt.Printf("Available Movie Genres (%d total)\n", len(genreResp.Genres))
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
-
-	// Display in two columns
-	half := (len(genreResp.Genres) + 1) / 2
-	for i := 0; i < half; i++ {
-		left := genreResp.Genres[i]
-		leftText := fmt.Sprintf("%-20s %-5d", left.Name, left.ID)
-
-		if i+half < len(genreResp.Genres) {
-			right := genreResp.Genres[i+half]
-			rightText := fmt.Sprintf("%-20s %-5d", right.Name, right.ID)
-			display.Printf("%s | %s\n",
-				display.ProviderStyle.Render(leftText),
-				display.ProviderStyle.Render(rightText))
-		} else {
-			display.Printf("%s\n", display.ProviderStyle.Render(leftText))
-		}
+	rows := make([]display.IDRow, len(genreResp.Genres))
+	for i, genre := range genreResp.Genres {
+		rows[i] = display.IDRow{Name: genre.Name, ID: genre.ID}
 	}
-
-	display.Println(display.SeparatorStyle.Render(strings.Repeat("=", 60)))
-	fmt.Println("\n💡 Usage examples:")
-	fmt.Println("   tmdb top --genre Action")
-	fmt.Println("   tmdb search \"star\" --genre \"Science Fiction\"")
-	fmt.Println("   tmdb actor \"Tom Hanks\" --genre Drama")
+	display.PrintListHeader("🎭", "Movie Genres", fmt.Sprintf("%d genres with their TMDb IDs", len(rows)))
+	display.PrintIDRows(rows, 2)
+	display.Println()
+	display.PrintHint(fmt.Sprintf("Filter by name, English name or ID: tmdb top --genre %q", rows[0].Name))
 
 	return nil
 }

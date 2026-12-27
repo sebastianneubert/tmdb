@@ -21,7 +21,7 @@ func captureStyled(t *testing.T) string {
 	os.Stdout = w
 	defer func() { os.Stdout = old }()
 
-	display.Println(display.TitleStyle.Render("Heat"))
+	display.Println(display.HeadingStyle.Render("Heat"))
 	display.Printf("%s|%d\n", display.RatingStyle.Render("8.0"), 7)
 	w.Close()
 

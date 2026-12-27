@@ -83,7 +83,7 @@ func (c *Client) GetWatchProviders(movieID int, region string) (models.RegionPro
 		return providers, nil
 	}
 
-	return models.RegionProviders{}, fmt.Errorf("no provider data for region %s", region)
+	return models.RegionProviders{}, fmt.Errorf("%w for region %s", models.ErrNoProviderData, region)
 }
 
 // GetReleaseDates returns the releases of a movie per country including their age certifications.

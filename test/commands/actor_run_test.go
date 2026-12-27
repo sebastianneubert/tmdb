@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func twoActors() []models.Actor {
 
 func TestActorWithoutNameListsPopularActors(t *testing.T) {
 	out := run(t, &fakeClient{actors: twoActors()}, "actor")
-	if !strings.Contains(out, "Showing top 2 popular actors") {
+	if !strings.Contains(out, "the 2 most popular on TMDb") {
 		t.Errorf("expected summary:\n%s", out)
 	}
 	if strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
@@ -29,7 +30,7 @@ func TestActorListFlagWithNameListsMatchingActors(t *testing.T) {
 	fake := &fakeClient{actors: twoActors()}
 	out := run(t, fake, "actor", "Famous", "--list")
 
-	if strings.Contains(out, "Popular actors:") {
+	if strings.Contains(out, "Popular Actors") {
 		t.Errorf("a name was given, the popular actors must not be shown:\n%s", out)
 	}
 	if strings.Index(out, "Very Famous") < 0 || strings.Index(out, "Very Famous") > strings.Index(out, "Less Famous") {
@@ -49,7 +50,7 @@ func TestActorListFlagWithNameListsMatchingActors(t *testing.T) {
 
 func TestActorListFlagWithoutNameListsPopularActors(t *testing.T) {
 	out := run(t, &fakeClient{actors: twoActors()}, "actor", "--list")
-	if !strings.Contains(out, "Popular actors:") {
+	if !strings.Contains(out, "Popular Actors") {
 		t.Errorf("expected the popular actors:\n%s", out)
 	}
 }
@@ -57,7 +58,7 @@ func TestActorListFlagWithoutNameListsPopularActors(t *testing.T) {
 func TestActorMultipleMatchesAsksToChoose(t *testing.T) {
 	fake := &fakeClient{actors: twoActors()}
 	out := run(t, fake, "actor", "Famous")
-	if !strings.Contains(out, "Found 2 actors matching 'Famous'") {
+	if !strings.Contains(out, "2 actors found") {
 		t.Errorf("expected disambiguation:\n%s", out)
 	}
 	if !strings.Contains(out, `tmdb actor "Famous" 1`) {
@@ -101,7 +102,7 @@ func TestActorInvalidIndex(t *testing.T) {
 
 func TestActorNoMatch(t *testing.T) {
 	out := run(t, &fakeClient{}, "actor", "Nobody")
-	if !strings.Contains(out, "No actors found matching 'Nobody'") {
+	if !strings.Contains(out, "No actors found matching \"Nobody\"") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
 }
@@ -130,7 +131,7 @@ func TestActorFilmographyFiltersMovies(t *testing.T) {
 			t.Errorf("%q should be filtered out:\n%s", hidden, out)
 		}
 	}
-	if !strings.Contains(out, "Found 1 movies starring Solo Star") {
+	if !strings.Contains(out, "✓ 1 match in 4 movies") {
 		t.Errorf("expected summary:\n%s", out)
 	}
 	if !reflect.DeepEqual(fake.creditsFor, []int{7}) {
@@ -147,12 +148,13 @@ func TestActorFilmographyNothingMatches(t *testing.T) {
 		},
 	}
 	out := run(t, fake, "actor", "Solo Star")
-	if !strings.Contains(out, "No movies found for Solo Star") {
+	if !strings.Contains(out, "✗ No matches in 2 movies") {
 		t.Errorf("expected no-results message:\n%s", out)
 	}
-	// only the movie that passed the rating filter counts as checked
-	if !strings.Contains(out, "Checked 1 movies meeting criteria") {
-		t.Errorf("unexpected checked count:\n%s", out)
+	for _, want := range []string{"2 filtered out: 1 rating too low · 1 not on your providers"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q:\n%s", want, out)
+		}
 	}
 }
 
@@ -192,5 +194,26 @@ func TestActorAgeFilter(t *testing.T) {
 	out := run(t, fake, "actor", "Solo Star", "--max-age", "12")
 	if !strings.Contains(out, "Family Film") || strings.Contains(out, "Horror Film") {
 		t.Errorf("age filter not applied:\n%s", out)
+	}
+}
+
+func TestActorListShowsWhatActorsAreKnownFor(t *testing.T) {
+	fake := &fakeClient{}
+	for i := 1; i <= 20; i++ {
+		fake.actors = append(fake.actors, models.Actor{
+			ID: i, Name: fmt.Sprintf("Tom %02d", i), Popularity: float64(100 - i),
+			KnownFor: []models.Movie{{Title: "A Movie"}, {Name: "A Show"}},
+		})
+	}
+	out := run(t, fake, "actor", "Tom")
+
+	if !strings.Contains(out, "20 actors found, the 15 most popular") {
+		t.Errorf("expected the number of actors:\n%s", out)
+	}
+	if l := line(t, out, "Tom 01"); !strings.Contains(l, " 1 Tom 01") || !strings.Contains(l, "A Movie, A Show") || !strings.Contains(l, "/person/1") {
+		t.Errorf("unexpected row %q", l)
+	}
+	if strings.Contains(out, "Tom 16") {
+		t.Errorf("only 15 actors should be listed:\n%s", out)
 	}
 }

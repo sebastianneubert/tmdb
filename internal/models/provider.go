@@ -1,5 +1,10 @@
 package models
 
+import "errors"
+
+// ErrNoProviderData means that TMDb knows no provider for a title in the requested region.
+var ErrNoProviderData = errors.New("no provider data")
+
 type Provider struct {
 	ProviderName string `json:"provider_name"`
 }

@@ -28,6 +28,12 @@ func registerAgeFlags(cmd *cobra.Command, maxAge *int, includeUnrated *bool) {
 		"With --max-age: also show movies that have no age rating in the watch region")
 }
 
+// registerVerboseFlag registers --verbose on a command.
+func registerVerboseFlag(cmd *cobra.Command, verbose *bool) {
+	cmd.Flags().BoolVarP(verbose, "verbose", "v", false,
+		fmt.Sprintf("Also list movies that were filtered out, and why (max. %d)", maxHiddenMovies))
+}
+
 // resolveAgeFlags combines config values with command-line overrides.
 func resolveAgeFlags(cmd *cobra.Command, cfg config.Config, maxAgeFlag int, includeUnratedFlag bool) (maxAge int, includeUnrated bool) {
 	maxAge = cfg.MaxAge
@@ -41,19 +47,6 @@ func resolveAgeFlags(cmd *cobra.Command, cfg config.Config, maxAgeFlag int, incl
 	}
 
 	return
-}
-
-// printAgeFilterNotice tells the user that the age filter is active.
-func printAgeFilterNotice(maxAge int, includeUnrated bool, region string) {
-	if maxAge <= 0 {
-		return
-	}
-
-	notice := fmt.Sprintf("Age filter: max. %d (age ratings of region %s)", maxAge, strings.ToUpper(region))
-	if includeUnrated {
-		notice += ", unrated movies included"
-	}
-	fmt.Printf("%s\n\n", notice)
 }
 
 // RegisterAge registers the age filter flags (--max-age, --include-unrated).
@@ -72,7 +65,7 @@ func (f *MovieCommandFlags) ResolveAge(cmd *cobra.Command, cfg config.Config) (m
 func (f *MovieCommandFlags) Register(cmd *cobra.Command, includeGenre bool) {
 	cmd.Flags().StringVarP(&f.Providers, "providers", "p", config.DefaultProviders, "Comma-separated providers")
 	cmd.Flags().StringVarP(&f.Region, "region", "r", config.DefaultRegion, "Watch region")
-	cmd.Flags().Float64Var(&f.MinRating, "min-rating", config.DefaultMinRating, "Minimum rating")
+	cmd.Flags().Float64Var(&f.MinRating, "min-rating", config.DefaultMinRating, "Minimum rating (inclusive, compared with one decimal)")
 	cmd.Flags().IntVar(&f.MinVotes, "min-votes", config.DefaultMinVotes, "Minimum votes")
 	cmd.Flags().IntVarP(&f.Timeout, "timeout", "T", config.DefaultTimeout, "Timeout in seconds")
 	if includeGenre {

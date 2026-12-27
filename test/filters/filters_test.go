@@ -136,3 +136,22 @@ func TestGenreNamesAndMap(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestMeetsMinRatingUsesTheShownValue(t *testing.T) {
+	tests := []struct {
+		rating, min float64
+		want        bool
+	}{
+		{7.5, 7.5, true},
+		{7.46, 7.5, true}, // shown as 7.5
+		{7.44, 7.5, false},
+		{7.55, 7.55, true}, // a minimum with two decimals still works
+		{7.54, 7.55, false},
+		{0, 0, true},
+	}
+	for _, tt := range tests {
+		if got := filters.MeetsMinRating(tt.rating, tt.min); got != tt.want {
+			t.Errorf("MeetsMinRating(%v, %v) = %v, want %v", tt.rating, tt.min, got, tt.want)
+		}
+	}
+}

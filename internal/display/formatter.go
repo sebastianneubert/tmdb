@@ -23,45 +23,51 @@ type MovieDisplay struct {
 }
 
 func DisplayMovie(m MovieDisplay) {
-	Println(SeparatorStyle.Render(strings.Repeat("=", 60)))
+	printCardHead(m.Number, m.Title, m.EnglishTitle, m.Year)
 
-	englishTitleDisplay := ""
-	if m.Title != m.EnglishTitle && m.EnglishTitle != "" {
-		englishTitleDisplay = OriginalTitleStyle.Render(" (" + m.EnglishTitle + ")")
+	facts := []string{
+		RatingStyle.Render(fmt.Sprintf("★ %.1f", m.Rating)),
+		fmt.Sprintf("%d votes", m.Votes),
 	}
-
-	Printf("%d. %s%s %s\n", m.Number, TitleStyle.Render(m.Title), englishTitleDisplay, m.Year)
-	Printf("   Rating: %s/10 (Votes: %d)\n", RatingStyle.Render(fmt.Sprintf("%.1f", m.Rating)), m.Votes)
-
 	if m.AgeRating != "" {
-		Printf("   Age rating: %s\n", AgeRatingStyle.Render(m.AgeRating))
+		facts = append(facts, AgeRatingStyle.Render("age "+m.AgeRating))
 	}
-
 	if len(m.Genres) > 0 {
-		genreStr := strings.Join(m.Genres, ", ")
-		Printf("   Genres: %s\n", OriginalTitleStyle.Render(genreStr))
+		facts = append(facts, strings.Join(m.Genres, ", "))
 	}
-
-	if m.Character != "" {
-		Printf("   Character: %s\n", m.Character)
-	}
-
-	styledProviders := make([]string, len(m.Providers))
-	for i, p := range m.Providers {
-		styledProviders[i] = ProviderStyle.Render(p)
-	}
-	Printf("   STREAMING on: %s\n", strings.Join(styledProviders, ", "))
-
-	Printf("   TMDb Details: https://www.themoviedb.org/movie/%d\n", m.TmdbID)
+	links := []string{fmt.Sprintf("https://www.themoviedb.org/movie/%d", m.TmdbID)}
 	if m.ImdbID != "" {
-		Printf("   IMDb Details: https://www.imdb.com/title/%s/\n", m.ImdbID)
+		links = append(links, fmt.Sprintf("https://www.imdb.com/title/%s", m.ImdbID))
 	}
 
-	Printf("   Overview: %s\n", truncateString(m.Overview, 100))
+	printCardBody(facts, m.Character, m.Providers, m.Overview, links)
 }
 
-func DisplaySeparator() {
-	Println(SeparatorStyle.Render(strings.Repeat("=", 60)))
+// printCardHead prints the title line of a result.
+func printCardHead(number int, title, englishTitle, year string) {
+	head := fmt.Sprintf("%2d %s", number, HeadingStyle.Render(title))
+	if englishTitle != "" && englishTitle != title {
+		head += " " + OriginalTitleStyle.Render(englishTitle)
+	}
+	if year != "" {
+		head += " " + MutedStyle.Render(year)
+	}
+	Println(head)
+}
+
+// printCardBody prints the details of a result, indented below its title.
+func printCardBody(facts []string, character string, providers []string, overview string, links []string) {
+	Println("   " + strings.Join(facts, MutedStyle.Render(separator)))
+	if character != "" {
+		Println("   as " + character)
+	}
+	Println("   " + ProviderStyle.Render("▶ "+strings.Join(providers, ", ")))
+	// some descriptions contain line breaks, which would break the indentation
+	if overview = strings.Join(strings.Fields(overview), " "); overview != "" {
+		Println("   " + truncateString(overview, 100))
+	}
+	Println("   " + MutedStyle.Render(strings.Join(links, "  ")))
+	Println()
 }
 
 // truncateString shortens s to maxLen characters (not bytes, so that umlauts stay intact).
@@ -86,45 +92,20 @@ type ShowDisplay struct {
 	Overview     string
 }
 
-type ActorDisplay struct {
-	Number      int
-	Name        string
-	Popularity  float64
-	TmdbID      int
-	ProfilePath string
-}
-
-func DisplayActor(a ActorDisplay) {
-	Println(SeparatorStyle.Render(strings.Repeat("-", 60)))
-	Printf("%d. %s\n", a.Number, ActorNameStyle.Render(a.Name))
-	Printf("   Popularity: %s\n", PopularityStyle.Render(fmt.Sprintf("%.1f", a.Popularity)))
-	Printf("   TMDb Profile: https://www.themoviedb.org/person/%d\n", a.TmdbID)
-}
-
 func DisplayShow(s ShowDisplay) {
-	Println(SeparatorStyle.Render(strings.Repeat("=", 60)))
+	printCardHead(s.Number, s.Title, s.EnglishTitle, s.Year)
 
-	englishTitleDisplay := ""
-	if s.Title != s.EnglishTitle && s.EnglishTitle != "" {
-		englishTitleDisplay = OriginalTitleStyle.Render(" (" + s.EnglishTitle + ")")
+	facts := []string{
+		RatingStyle.Render(fmt.Sprintf("★ %.1f", s.Rating)),
+		fmt.Sprintf("%d votes", s.Votes),
 	}
-
-	Printf("%d. %s%s %s\n", s.Number, TitleStyle.Render(s.Title), englishTitleDisplay, s.Year)
-	Printf("   Rating: %s/10 (Votes: %d)\n", RatingStyle.Render(fmt.Sprintf("%.1f", s.Rating)), s.Votes)
-
-	styledProviders := make([]string, len(s.Providers))
-	for i, p := range s.Providers {
-		styledProviders[i] = ProviderStyle.Render(p)
-	}
-	Printf("   STREAMING on: %s\n", strings.Join(styledProviders, ", "))
-
-	Printf("   TMDb Details: https://www.themoviedb.org/tv/%d\n", s.TmdbID)
+	links := []string{fmt.Sprintf("https://www.themoviedb.org/tv/%d", s.TmdbID)}
 	if s.ImdbID != "" {
-		Printf("   IMDb Details: https://www.imdb.com/title/%s/\n", s.ImdbID)
+		links = append(links, fmt.Sprintf("https://www.imdb.com/title/%s", s.ImdbID))
 	}
 	if s.TvdbID > 0 {
-		Printf("   TVDB Details: https://thetvdb.com/?tab=series&id=%d\n", s.TvdbID)
+		links = append(links, fmt.Sprintf("https://thetvdb.com/?tab=series&id=%d", s.TvdbID))
 	}
 
-	Printf("   Overview: %s\n", truncateString(s.Overview, 100))
+	printCardBody(facts, "", s.Providers, s.Overview, links)
 }

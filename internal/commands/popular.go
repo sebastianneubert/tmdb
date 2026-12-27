@@ -42,8 +42,17 @@ func runPopular(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	display.PrintSearchStartMessage("Popular Movies", finalMinRating, finalMinVotes, finalProviders, finalRegion)
-	printAgeFilterNotice(maxAge, includeUnrated, finalRegion)
+	display.PrintHeader(display.SearchInfo{
+		Icon:           "🔥",
+		Title:          "Popular Movies",
+		MinRating:      finalMinRating,
+		MinVotes:       finalMinVotes,
+		Region:         finalRegion,
+		Providers:      finalProviders,
+		Genre:          popularGenre,
+		MaxAge:         maxAge,
+		IncludeUnrated: includeUnrated,
+	})
 
 	ageFilter := processor.NewAgeFilter(client, finalRegion, maxAge, includeUnrated)
 
@@ -78,7 +87,10 @@ func runPopular(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("processing movies: %w", err)
 	}
 
-	display.PrintSearchResultsSummary("popular movies", resultsFound)
+	display.PrintResult(resultsFound, 0, "movies")
+	if summary := ageFilter.Summary(); summary != "" {
+		display.PrintHint(summary)
+	}
 
 	return nil
 }

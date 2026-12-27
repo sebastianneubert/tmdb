@@ -28,10 +28,12 @@ func stdout() io.Writer {
 
 // Println is fmt.Println for text that contains styles.
 func Println(a ...any) {
+	ClearStatus()
 	fmt.Fprintln(stdout(), a...)
 }
 
 // Printf is fmt.Printf for text that contains styles.
 func Printf(format string, a ...any) {
+	ClearStatus()
 	fmt.Fprintf(stdout(), format, a...)
 }
