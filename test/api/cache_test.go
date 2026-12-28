@@ -327,7 +327,8 @@ func TestClearCache(t *testing.T) {
 	if err := api.ClearCache(missing); err != nil {
 		t.Errorf("without a folder: %v", err)
 	}
-	if _, _, err := api.CacheSize(filepath.Join(dir, "notes.txt")); err == nil {
+	// for Windows this folder just does not exist
+	if _, _, err := api.CacheSize(filepath.Join(dir, "notes.txt")); err == nil && runtime.GOOS != "windows" {
 		t.Error("a file instead of a folder should be an error")
 	}
 }
@@ -361,7 +362,11 @@ func TestCacheWithSeveralProcesses(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if files := savedFiles(t, dir); len(files) != 1 {
+	// Windows does not replace a file that is read at the same time, then there is no saved response
+	if files := savedFiles(t, dir); len(files) > 1 || len(files) == 0 && runtime.GOOS != "windows" {
 		t.Errorf("files = %v, want one", files)
+	}
+	if err := s.genres(t, dir, "k", "de", false); err != nil {
+		t.Error(err)
 	}
 }

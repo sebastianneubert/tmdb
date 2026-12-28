@@ -92,7 +92,7 @@ func (c *cache) save(url string, body []byte, header http.Header) {
 }
 
 // write creates the file for a response and reports whether it worked. A complete file replaces the
-// old one, so another tmdb never reads a part.
+// old one, so another tmdb never reads a part. On Windows this fails while another one reads it.
 func (c *cache) write(url string, body []byte, valid time.Duration) bool {
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
 		return false
