@@ -33,17 +33,14 @@ subscribed streaming services with params and filters that match your criteria.`
 
 // checkRegion reports a wrong region before the first request. TMDb would just answer in
 // English or find nothing. Commands without --region do not use the region, and --language
-// replaces the REGION of the config.
+// overrides it, also if it comes from --region.
 func checkRegion(cmd *cobra.Command) error {
 	flag := cmd.Flags().Lookup("region")
-	if flag == nil {
+	if flag == nil || languageFlag(cmd) != "" {
 		return nil
 	}
 	if flag.Changed {
 		return config.CheckRegion(flag.Value.String())
-	}
-	if languageFlag(cmd) != "" {
-		return nil
 	}
 	return config.CheckRegion(config.Get().Region)
 }

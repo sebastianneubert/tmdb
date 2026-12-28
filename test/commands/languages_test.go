@@ -102,7 +102,7 @@ func TestInvalidLanguageFailsBeforeTheFirstRequest(t *testing.T) {
 	}
 }
 
-// A flag of genres that replaces a setting also replaces its check.
+// A value that is overridden by another one is not checked.
 func TestGenresOnlyChecksTheSettingsItUses(t *testing.T) {
 	for _, tt := range []struct {
 		language, region string // settings
@@ -118,9 +118,9 @@ func TestGenresOnlyChecksTheSettingsItUses(t *testing.T) {
 		{"german", "DE", nil, "", `invalid TMDB_LANGUAGE "german"`},
 		{"", "Germany", nil, "", `invalid region "Germany"`},
 		{"", "Germany", []string{"--language", " "}, "", `invalid region "Germany"`},
-		// a wrong flag is always an error
-		{"", "DE", []string{"--language", "en", "--region", "Germany"}, "", `invalid region "Germany"`},
-		{"", "DE", []string{"--language", "german", "--region", "IT"}, "", `invalid --language "german"`},
+		{"", "DE", []string{"--language", "en", "--region", "Germany"}, "en", ""}, // --language comes first
+		{"", "DE", []string{"--language", "german", "--region", "DE"}, "", `invalid --language "german"`},
+		{"", "DE", []string{"--region", "Germany"}, "", `invalid region "Germany"`},
 	} {
 		cfg := withLanguage(tt.language)
 		cfg.Region = tt.region
