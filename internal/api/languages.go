@@ -6,7 +6,7 @@ import (
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
-// GetTranslations returns the identifiers of all languages TMDb has texts for, e.g. "de-DE".
+// GetTranslations returns the languages and countries TMDb has texts for, e.g. "de-DE".
 func (c *Client) GetTranslations() ([]string, error) {
 	req, err := c.createRequest("/configuration/primary_translations", url.Values{})
 	if err != nil {

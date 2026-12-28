@@ -47,8 +47,17 @@ func runLanguages(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	// de-AT and de-DE are both German: the region comes from REGION
+	var codes []string
+	for _, id := range ids {
+		code, _, _ := strings.Cut(id, "-")
+		codes = append(codes, code)
+	}
+	slices.Sort(codes)
+	codes = slices.Compact(codes)
+
 	inUse, source, problem := languageInUse(cfg)
-	rows := languageRows(ids, names, inUse)
+	rows := languageRows(codes, names, inUse)
 	display.PrintListHeader("🌐", "Languages", fmt.Sprintf("%d languages, ✓ = in use", len(rows)))
 	display.PrintLanguages(rows)
 	display.Println()
@@ -58,11 +67,9 @@ func runLanguages(cmd *cobra.Command, args []string) error {
 	} else {
 		display.PrintHint(fmt.Sprintf("In use: %s, from %s", inUse, source))
 	}
-	display.PrintHint("Change it with " + config.LanguageSetting + " in your config, e.g. " + config.LanguageSetting + "=en-US")
+	display.PrintHint("Change it with " + config.LanguageSetting + " in your config, e.g. " + config.LanguageSetting + "=en")
 
-	unsupported := slices.DeleteFunc(slices.Clone(ids), config.IsLanguage)
-	if len(unsupported) > 0 {
-		slices.Sort(unsupported)
+	if unsupported := slices.DeleteFunc(codes, config.IsLanguage); len(unsupported) > 0 {
 		display.PrintHint("New on TMDb, needs an update of tmdb: " + strings.Join(unsupported, ", "))
 	}
 	return nil
@@ -82,32 +89,31 @@ func languageInUse(cfg config.Config) (language, source, problem string) {
 		}
 		source = "REGION=" + normalizeRegion(cfg.Region)
 	}
-	return cfg.LanguageFor(cfg.Region), source, ""
+	return cfg.LocaleFor(cfg.Region).Language, source, ""
 }
 
-// languageRows adds the names to the identifiers and sorts them by English name.
-func languageRows(ids []string, names []models.Language, inUse string) []display.LanguageRow {
+// languageRows adds the names to the language codes and sorts them by English name.
+func languageRows(codes []string, names []models.Language, inUse string) []display.LanguageRow {
 	byCode := make(map[string]models.Language, len(names))
 	for _, l := range names {
 		byCode[l.Code] = l
 	}
 
-	rows := make([]display.LanguageRow, len(ids))
-	for i, id := range ids {
-		code, _, _ := strings.Cut(id, "-")
+	rows := make([]display.LanguageRow, len(codes))
+	for i, code := range codes {
 		native := byCode[code].NativeName
 		if strings.Trim(native, "? ") == "" {
 			native = "" // TMDb has "??????" for Kyrgyz
 		}
 		rows[i] = display.LanguageRow{
-			ID:         id,
+			Code:       code,
 			Name:       cmp.Or(byCode[code].EnglishName, code),
 			NativeName: native,
-			Marked:     id == inUse,
+			Marked:     code == inUse,
 		}
 	}
 	slices.SortFunc(rows, func(a, b display.LanguageRow) int {
-		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Code, b.Code))
 	})
 	return rows
 }

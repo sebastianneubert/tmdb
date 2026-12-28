@@ -23,7 +23,7 @@ Use genre IDs or names with --genre flag in other commands.
 Examples:
   tmdb genres
   tmdb genres --region FR
-  tmdb genres --language en-US`,
+  tmdb genres --language en`,
 	RunE: runGenres,
 }
 

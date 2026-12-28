@@ -15,7 +15,7 @@ type FilterConfig struct {
 	MinRating        float64
 	MinVotes         int
 	Region           string
-	Language         string // of the titles, e.g. "de-DE"
+	Language         string // of the titles, e.g. "de"
 	GenreFilter      string
 	DesiredProviders map[string]bool
 	GenreList        []models.Genre

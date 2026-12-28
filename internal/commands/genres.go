@@ -12,10 +12,10 @@ import (
 
 // englishLanguage is requested in addition to the user's language when --genre is used, so
 // that the filter accepts the English genre names (Crime) as well as the local ones (Krimi).
-const englishLanguage = "en-US"
+const englishLanguage = "en"
 
 // fetchGenres fetches the genre list in the given language. TMDb returns empty names for some
-// languages (no-NO), the English names are used for those. This costs one more request, its
+// languages (no), the English names are used for those. This costs one more request, its
 // result is returned as well, so that it can be reused. It is nil if it was not needed.
 func fetchGenres(client Client, language string) (genres []models.Genre, english *models.GenreListResponse, err error) {
 	resp, err := client.GetGenres(language)

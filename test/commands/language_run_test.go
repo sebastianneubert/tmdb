@@ -83,7 +83,7 @@ func TestRegionIsCaseInsensitive(t *testing.T) {
 }
 
 func TestRegionalTitleIsRequestedInTheRegionLanguage(t *testing.T) {
-	for region, want := range map[string]string{"US": "en-US", "AT": "de-DE", "DE": "de-DE"} {
+	for region, want := range map[string]string{"US": "en", "AT": "de", "DE": "de"} {
 		for _, cmd := range []string{"top", "popular"} {
 			fake := genreFixture()
 			run(t, fake, cmd, "--region", region)
@@ -114,8 +114,8 @@ func TestGenreListIsRequestedInTheRegionLanguage(t *testing.T) {
 			args = []string{cmd, "Solo", "--region", "BR"}
 		}
 		run(t, fake, args...)
-		if got := strings.Join(fake.genreCalls, ","); got != "pt-BR" {
-			t.Errorf("%s: genre requests = %q, want only pt-BR", cmd, got)
+		if got := strings.Join(fake.genreCalls, ","); got != "pt" {
+			t.Errorf("%s: genre requests = %q, want only pt", cmd, got)
 		}
 	}
 }
@@ -123,15 +123,15 @@ func TestGenreListIsRequestedInTheRegionLanguage(t *testing.T) {
 func TestEnglishGenreNamesAreOnlyRequestedForTheGenreFilter(t *testing.T) {
 	fake := genreFixture()
 	run(t, fake, "top", "--region", "BR", "--genre", "Crime")
-	if got := strings.Join(fake.genreCalls, ","); got != "pt-BR,en-US" {
+	if got := strings.Join(fake.genreCalls, ","); got != "pt,en" {
 		t.Errorf("genre requests = %q, want the region language first, then English", got)
 	}
 
 	// English needs no second request
 	fake = genreFixture()
 	run(t, fake, "top", "--region", "US", "--genre", "Crime")
-	if got := strings.Join(fake.genreCalls, ","); got != "en-US" {
-		t.Errorf("genre requests = %q, want a single en-US request", got)
+	if got := strings.Join(fake.genreCalls, ","); got != "en" {
+		t.Errorf("genre requests = %q, want a single en request", got)
 	}
 }
 
@@ -143,14 +143,14 @@ func TestSearchAndShowsUseTheLanguageOfTheRegion(t *testing.T) {
 	}
 	run(t, fake, "search", "film", "--region", "BR")
 	run(t, fake, "shows", "--region", "BR")
-	if fake.langs["search"] != "pt-BR" || fake.langs["discover shows"] != "pt-BR" {
-		t.Errorf("languages = %v, want pt-BR for search and shows", fake.langs)
+	if fake.langs["search"] != "pt" || fake.langs["discover shows"] != "pt" {
+		t.Errorf("languages = %v, want pt for search and shows", fake.langs)
 	}
 
 	run(t, fake, "search", "film") // default region DE
 	run(t, fake, "shows")
-	if fake.langs["search"] != "de-DE" || fake.langs["discover shows"] != "de-DE" {
-		t.Errorf("languages = %v, want de-DE by default", fake.langs)
+	if fake.langs["search"] != "de" || fake.langs["discover shows"] != "de" {
+		t.Errorf("languages = %v, want de by default", fake.langs)
 	}
 }
 
@@ -158,12 +158,12 @@ func TestGenresCommandDefaultsToTheRegionLanguage(t *testing.T) {
 	fake := &fakeClient{genres: []models.Genre{{ID: 1, Name: "Action"}}}
 
 	run(t, fake, "genres")
-	if fake.langs["genres"] != "de-DE" {
-		t.Errorf("default language = %q, want de-DE", fake.langs["genres"])
+	if fake.langs["genres"] != "de" {
+		t.Errorf("default language = %q, want de", fake.langs["genres"])
 	}
 
-	run(t, fake, "genres", "--language", "en-US")
-	if fake.langs["genres"] != "en-US" {
+	run(t, fake, "genres", "--language", "en")
+	if fake.langs["genres"] != "en" {
 		t.Errorf("--language was ignored: %q", fake.langs["genres"])
 	}
 }
@@ -204,9 +204,9 @@ func TestOnlyProvidersOfTheRegionCount(t *testing.T) {
 
 func TestGenresCommandUsesTheRegionOfTheFlag(t *testing.T) {
 	for want, args := range map[string][]string{
-		"en-US": {"--region", "us"},
-		"fr-FR": {"-r", "FR"},
-		"ja-JP": {"--region", "FR", "--language", "ja-JP"}, // --language wins
+		"en": {"--region", "us"},
+		"fr": {"-r", "FR"},
+		"ja": {"--region", "FR", "--language", "ja"}, // --language wins
 	} {
 		fake := genreFixture()
 		run(t, fake, append([]string{"genres"}, args...)...)
@@ -216,7 +216,7 @@ func TestGenresCommandUsesTheRegionOfTheFlag(t *testing.T) {
 	}
 }
 
-// namelessGenres is genreFixture for a language without genre names, like no-NO. Genre 99 has
+// namelessGenres is genreFixture for a language without genre names, like no. Genre 99 has
 // no English name either.
 func namelessGenres() *fakeClient {
 	fake := genreFixture()
@@ -258,14 +258,14 @@ func TestGenresWithoutNamesDoNotFilter(t *testing.T) {
 func TestEnglishGenresAreRequestedOnlyOnce(t *testing.T) {
 	fake := namelessGenres()
 	run(t, fake, "top", "--region", "NO", "--genre", "Crime")
-	if got := strings.Join(fake.genreCalls, ","); got != "no-NO,en-US" {
-		t.Errorf("genre requests = %q, want no-NO,en-US", got)
+	if got := strings.Join(fake.genreCalls, ","); got != "no,en" {
+		t.Errorf("genre requests = %q, want no,en", got)
 	}
 
 	fake = namelessGenres()
 	runFails(t, fake, "top", "--region", "NO", "--genre", "Westren")
-	if got := strings.Join(fake.genreCalls, ","); got != "no-NO,en-US" {
-		t.Errorf("unknown genre: requests = %q, want no-NO,en-US", got)
+	if got := strings.Join(fake.genreCalls, ","); got != "no,en" {
+		t.Errorf("unknown genre: requests = %q, want no,en", got)
 	}
 }
 
@@ -328,8 +328,8 @@ func TestBelgiumIsNotShownInBelarusian(t *testing.T) {
 	fake := genreFixture()
 	run(t, fake, "top", "--region", "BE", "--providers", "Netflix")
 	for method, language := range fake.langs {
-		if method != "provider list" && language != "nl-NL" {
-			t.Errorf("%s requested in %q, want nl-NL", method, language)
+		if method != "provider list" && language != "nl" {
+			t.Errorf("%s requested in %q, want nl", method, language)
 		}
 	}
 }

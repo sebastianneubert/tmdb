@@ -35,7 +35,7 @@ go build -o tmdb cmd/main.go # or make build
     # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions
     REGION=DE
     # language of titles, descriptions and genre names, if it should not be the one of REGION. List all: tmdb languages
-    # TMDB_LANGUAGE=en-US
+    # TMDB_LANGUAGE=en
     MIN_RATING=7.5
     MIN_VOTES=1000
     API_TIMEOUT_SECONDS=20
@@ -68,7 +68,7 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 # Show top rated movies filtered by release year
 ./tmdb top --year 2020 --genre comedy
 
-# list available genres in your language/region (or in another one: --region FR, --language en-US)
+# list available genres in your language/region (or in another one: --region FR, --language en)
 # --genre accepts these names, the English names (comedy, crime, ...) and the genre ID
 ./tmdb genres
 
@@ -120,15 +120,19 @@ texts on TMDb are shown in English.
 
 ```dotenv
 REGION=DE
-TMDB_LANGUAGE=en-US
+TMDB_LANGUAGE=en
 ```
 
 `tmdb languages` lists all values. Every command uses this language, also with `--region`. Only `tmdb genres` has flags
 for it: `--language` comes first, then `--region`, then `TMDB_LANGUAGE`, then `REGION`.
 
-If TMDb has no description in your language, tmdb shows the one of the main variant (`de-DE` for `de-AT`), then the
-English one. Genre names that are missing are shown in English. Titles have no such fallback: for a variant with few
-texts like `de-AT`, TMDb often returns the original title.
+Titles and descriptions are looked up in this order, for example with German (`de`) and the region `AT`:
+
+1. the text for this language and region (`de-AT`)
+2. the text in this language (`de`)
+3. the English text
+
+If the original title is a different one, it is shown after the title. Genre names that are missing are shown in English.
 
 ## Why is a movie not shown?
 

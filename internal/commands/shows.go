@@ -51,8 +51,9 @@ func runShows(cmd *cobra.Command, args []string) error {
 	})
 	printUnknownProviders(finalRegion, unknown)
 
+	locale := cfg.LocaleFor(finalRegion)
 	query := models.DiscoverQuery{
-		Language:    cfg.LanguageFor(finalRegion),
+		Language:    locale.Language,
 		Region:      finalRegion,
 		ProviderIDs: providerIDs,
 		SortBy:      models.SortByRating,
@@ -98,23 +99,18 @@ func runShows(cmd *cobra.Command, args []string) error {
 		}
 
 		resultsFound++
-		englishTitle := details.EnglishTitle()
-		if englishTitle == "" {
-			englishTitle = show.OriginalName
-		}
-
 		display.DisplayShow(display.ShowDisplay{
-			Number:       resultsFound,
-			Title:        show.GetTitle(),
-			EnglishTitle: englishTitle,
-			Year:         show.GetYear(),
-			Rating:       show.VoteAverage,
-			Votes:        show.VoteCount,
-			Providers:    availableProviders,
-			TmdbID:       show.ID,
-			ImdbID:       details.ExternalIDs.ImdbID,
-			TvdbID:       details.ExternalIDs.TvdbID,
-			Overview:     cmp.Or(show.Overview, details.Translations.Overview(config.DescriptionFallbacks(query.Language)...)),
+			Number:        resultsFound,
+			Title:         cmp.Or(details.LocalTitle(locale), show.GetTitle()),
+			OriginalTitle: cmp.Or(details.OriginalName, show.OriginalName),
+			Year:          show.GetYear(),
+			Rating:        show.VoteAverage,
+			Votes:         show.VoteCount,
+			Providers:     availableProviders,
+			TmdbID:        show.ID,
+			ImdbID:        details.ExternalIDs.ImdbID,
+			TvdbID:        details.ExternalIDs.TvdbID,
+			Overview:      details.Translations.Overview(locale, show.Overview),
 		})
 	}
 

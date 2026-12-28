@@ -24,8 +24,8 @@ const (
 type Config struct {
 	APIKey string `mapstructure:"TMDB_API_KEY"`
 	Region string `mapstructure:"REGION"`
-	// Language of titles, descriptions and genre names, "" = the language of the region.
-	// Use LanguageFor or GenreLanguage to get the language of a request.
+	// Language of titles, descriptions and genre names (de), "" = the language of the region.
+	// Use LocaleFor or GenreLanguage to get the language of a request.
 	Language  string  `mapstructure:"TMDB_LANGUAGE"`
 	Providers string  `mapstructure:"PROVIDERS"`
 	MinRating float64 `mapstructure:"MIN_RATING"`

@@ -83,7 +83,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 		finalRegion = actorRegion
 	}
 	finalRegion = normalizeRegion(finalRegion)
-	language := cfg.LanguageFor(finalRegion)
+	locale := cfg.LocaleFor(finalRegion)
 
 	finalProviders := cfg.Providers
 	if cmd.Flags().Changed("providers") {
@@ -116,19 +116,19 @@ func runActor(cmd *cobra.Command, args []string) error {
 	ageFilter := processor.NewAgeFilter(finalRegion, finalMaxAge, finalIncludeUnrated)
 
 	// Fetch genres for filtering
-	genreList, genreMap, err := loadGenres(client, language, actorGenre)
+	genreList, genreMap, err := loadGenres(client, locale.Language, actorGenre)
 	if err != nil {
 		return err
 	}
 
 	// Without a name, show the popular actors
 	if actorName == "" {
-		return displayPopularActors(client, language)
+		return displayPopularActors(client, locale.Language)
 	}
 
 	display.Status("Searching for %s…", actorName)
 
-	actorResults, err := client.SearchActor(actorName, language)
+	actorResults, err := client.SearchActor(actorName, locale.Language)
 	if err != nil {
 		return fmt.Errorf("searching: %w", err)
 	}
@@ -151,7 +151,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 				actorIndex+1, len(actorResults.Results), actorName, len(actorResults.Results))
 		}
 		actor := actorResults.Results[actorIndex]
-		return displayActorFilmography(client, actor, finalRegion, language, finalProviders, finalMinRating, finalMinVotes, desiredProviders, actorGenre, genreList, genreMap, ageFilter)
+		return displayActorFilmography(client, actor, finalRegion, locale, finalProviders, finalMinRating, finalMinVotes, desiredProviders, actorGenre, genreList, genreMap, ageFilter)
 	}
 
 	// With --list, show the matching actors instead of a filmography
@@ -169,7 +169,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 
 	// Proceed with single match
 	actor := actorResults.Results[0]
-	return displayActorFilmography(client, actor, finalRegion, language, finalProviders, finalMinRating, finalMinVotes, desiredProviders, actorGenre, genreList, genreMap, ageFilter)
+	return displayActorFilmography(client, actor, finalRegion, locale, finalProviders, finalMinRating, finalMinVotes, desiredProviders, actorGenre, genreList, genreMap, ageFilter)
 }
 
 // maxListedActors limits the lists of actors.
@@ -229,7 +229,7 @@ func displayPopularActors(client Client, language string) error {
 	return nil
 }
 
-func displayActorFilmography(client Client, actor models.Actor, finalRegion, language, finalProviders string, finalMinRating float64, finalMinVotes int, desiredProviders map[string]bool, genreFilter string, genreList []models.Genre, genreMap map[string]int, ageFilter *processor.AgeFilter) error {
+func displayActorFilmography(client Client, actor models.Actor, finalRegion string, locale models.Locale, finalProviders string, finalMinRating float64, finalMinVotes int, desiredProviders map[string]bool, genreFilter string, genreList []models.Genre, genreMap map[string]int, ageFilter *processor.AgeFilter) error {
 	info := display.SearchInfo{
 		Icon:      "🎬",
 		Title:     actor.Name,
@@ -246,7 +246,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, lan
 	display.PrintHeader(info)
 	display.Status("Fetching filmography…")
 
-	credits, err := client.GetActorCredits(actor.ID, language)
+	credits, err := client.GetActorCredits(actor.ID, locale.Language)
 	if err != nil {
 		return fmt.Errorf("fetching filmography: %w", err)
 	}
@@ -260,7 +260,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, lan
 	filter := &movieFilter{
 		client:           client,
 		region:           finalRegion,
-		language:         language,
+		locale:           locale,
 		minRating:        finalMinRating,
 		minVotes:         finalMinVotes,
 		desiredProviders: desiredProviders,
@@ -278,7 +278,7 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion, lan
 
 		resultsFound++
 		genreNames := filters.GetGenreNames(movie.GenreIDs, genreList)
-		movieDisplay := display.NewMovieDisplay(resultsFound, &movie, details, language, availableProviders, genreNames)
+		movieDisplay := display.NewMovieDisplay(resultsFound, &movie, details, locale, availableProviders, genreNames)
 		movieDisplay.AgeRating = ageFilter.AgeLabel(movie.ID)
 		display.DisplayMovie(movieDisplay)
 

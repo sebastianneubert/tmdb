@@ -72,7 +72,7 @@ func PrintIDRows(rows []IDRow, columns int) {
 
 // LanguageRow is a language in a list.
 type LanguageRow struct {
-	ID         string // e.g. "de-DE"
+	Code       string // e.g. "de"
 	Name       string // in English
 	NativeName string // may be empty
 	Marked     bool   // shown with a check mark
@@ -81,19 +81,19 @@ type LanguageRow struct {
 // PrintLanguages prints one line per language. The native name comes last, because the width of
 // some scripts differs between terminals.
 func PrintLanguages(rows []LanguageRow) {
-	idWidth, nameWidth := 0, 0
+	codeWidth, nameWidth := 0, 0
 	for _, r := range rows {
-		idWidth = max(idWidth, lipgloss.Width(r.ID))
+		codeWidth = max(codeWidth, lipgloss.Width(r.Code))
 		nameWidth = max(nameWidth, lipgloss.Width(r.Name))
 	}
 	for _, r := range rows {
-		id := "  " + padRight(r.ID, idWidth)
+		code := "  " + padRight(r.Code, codeWidth)
 		if r.Marked {
-			id = SuccessStyle.Render("✓ " + padRight(r.ID, idWidth))
+			code = SuccessStyle.Render("✓ " + padRight(r.Code, codeWidth))
 		}
-		line := id + "  " + r.Name
+		line := code + "  " + r.Name
 		if r.NativeName != "" {
-			line = id + "  " + padRight(r.Name, nameWidth) + "  " + MutedStyle.Render(r.NativeName)
+			line = code + "  " + padRight(r.Name, nameWidth) + "  " + MutedStyle.Render(r.NativeName)
 		}
 		Println(" " + line)
 	}

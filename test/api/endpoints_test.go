@@ -99,9 +99,11 @@ func TestDiscover(t *testing.T) {
 	check(map[string]string{"sort_by": "popularity.desc", "vote_average.gte": "", "vote_count.gte": "", "with_genres": "", "primary_release_year": "", "certification_country": "", "certification": ""})
 }
 
+var english = models.Locale{Language: "en", Region: "US"}
+
 func TestMovieBundleNeedsOneRequest(t *testing.T) {
 	f, c := newFake(t, map[string]string{"/movie/7": `{
-		"id":7, "title":"Titel", "original_title":"Titre",
+		"id":7, "title":"Titel", "original_title":"Titre", "original_language":"fr",
 		"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Netflix"}]}}},
 		"external_ids":{"imdb_id":"tt0000007"},
 		"release_dates":{"results":[{"iso_3166_1":"DE","release_dates":[{"certification":"12","type":3}]}]},
@@ -112,7 +114,7 @@ func TestMovieBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" || b.Translations.Overview("en-US") != "Text" {
+	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.OriginalLanguage != "fr" || b.LocalTitle(english) != "Title" || b.Translations.Overview(english, "") != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Netflix" {
@@ -219,7 +221,7 @@ func TestProviderList(t *testing.T) {
 func TestShowBundleNeedsOneRequest(t *testing.T) {
 	f, c := newFake(t, map[string]string{
 		"/tv/3": `{
-			"id":3, "name":"Serie", "original_name":"Série",
+			"id":3, "name":"Serie", "original_name":"Série", "original_language":"fr",
 			"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Wow"}]}}},
 			"external_ids":{"imdb_id":"tt3","tvdb_id":33},
 			"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Series","overview":"Text"}}]}
@@ -230,7 +232,7 @@ func TestShowBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" || b.Translations.Overview("en-US") != "Text" {
+	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.OriginalLanguage != "fr" || b.LocalTitle(english) != "Series" || b.Translations.Overview(english, "") != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Wow" {

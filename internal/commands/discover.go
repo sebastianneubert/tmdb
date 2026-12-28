@@ -40,14 +40,14 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	cfg := config.Get()
 	region, providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := flags.ResolveAge(cmd, cfg)
-	language := cfg.LanguageFor(region)
+	locale := cfg.LocaleFor(region)
 
 	client, err := newClient(cfg.APIKey, timeout)
 	if err != nil {
 		return err
 	}
 
-	genreList, genreMap, err := loadGenres(client, language, genre)
+	genreList, genreMap, err := loadGenres(client, locale.Language, genre)
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		MinRating:        minRating,
 		MinVotes:         minVotes,
 		Region:           region,
-		Language:         language,
+		Language:         locale.Language,
 		GenreFilter:      genre,
 		DesiredProviders: desiredProviders,
 		GenreList:        genreList,
@@ -85,7 +85,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	})
 
 	query := models.DiscoverQuery{
-		Language:    language,
+		Language:    locale.Language,
 		Region:      region,
 		ProviderIDs: providerIDs,
 		SortBy:      list.sortBy,
@@ -132,7 +132,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		fetch,
 		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
 			resultsFound++
-			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, language, providers, genres)
+			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, locale, providers, genres)
 			movieDisplay.AgeRating = ageFilter.AgeLabel(movie.ID)
 			display.DisplayMovie(movieDisplay)
 			return nil

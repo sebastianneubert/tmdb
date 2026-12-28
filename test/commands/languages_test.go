@@ -42,7 +42,7 @@ func TestLanguageSettingReachesEveryRequest(t *testing.T) {
 		}
 		for _, args := range runs {
 			fake := fullFixture()
-			if _, err := runCmdWith(t, withLanguage("fr-ca"), fake, args...); err != nil {
+			if _, err := runCmdWith(t, withLanguage("FR"), fake, args...); err != nil {
 				t.Fatalf("%v: %v", args, err)
 			}
 			delete(fake.langs, "provider list") // a region
@@ -50,8 +50,8 @@ func TestLanguageSettingReachesEveryRequest(t *testing.T) {
 				t.Errorf("%v: requests %v, want %d", args, fake.langs, tt.methods)
 			}
 			for method, language := range fake.langs {
-				if language != "fr-CA" {
-					t.Errorf("%v: %s requested in %q, want fr-CA", args, method, language)
+				if language != "fr" {
+					t.Errorf("%v: %s requested in %q, want fr", args, method, language)
 				}
 			}
 		}
@@ -64,10 +64,10 @@ func TestOrderOfTheGenresLanguage(t *testing.T) {
 		args    []string
 		want    string
 	}{
-		{"fr-FR", []string{"--language", "ja-jp", "--region", "IT"}, "ja-JP"},
-		{"fr-FR", []string{"--region", "IT"}, "it-IT"},
-		{"fr-FR", nil, "fr-FR"},
-		{"", nil, "de-DE"},
+		{"fr", []string{"--language", "JA", "--region", "IT"}, "ja"},
+		{"fr", []string{"--region", "IT"}, "it"},
+		{"fr", nil, "fr"},
+		{"", nil, "de"},
 	} {
 		fake := genreFixture()
 		if _, err := runCmdWith(t, withLanguage(tt.setting), fake, append([]string{"genres"}, tt.args...)...); err != nil {
@@ -81,7 +81,7 @@ func TestOrderOfTheGenresLanguage(t *testing.T) {
 
 func TestInvalidLanguageFailsBeforeTheFirstRequest(t *testing.T) {
 	for _, tt := range commandsWithLanguage {
-		for _, language := range []string{"german", "de_DE", "xx-XX"} {
+		for _, language := range []string{"german", "de_DE", "xx"} {
 			fake := fullFixture()
 			_, err := runCmdWith(t, withLanguage(language), fake, tt.args...)
 			if err == nil || !strings.Contains(err.Error(), `invalid TMDB_LANGUAGE "`+language+`"`) {
@@ -105,26 +105,43 @@ func TestInvalidLanguageFailsBeforeTheFirstRequest(t *testing.T) {
 func TestInvalidLanguageDoesNotStopCommandsThatDoNotUseIt(t *testing.T) {
 	fake := fullFixture()
 	fake.translationIDs = []string{"de-DE"}
-	for _, args := range [][]string{{"providers"}, {"languages"}, {"genres", "--language", "de-DE"}} {
+	for _, args := range [][]string{{"providers"}, {"languages"}, {"genres", "--language", "de"}} {
 		if _, err := runCmdWith(t, withLanguage("german"), fake, args...); err != nil {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
 }
 
-func TestMissingDescriptionIsTakenFromTheMainVariantFirst(t *testing.T) {
+func TestTextsOfTheRegionComeFirst(t *testing.T) {
 	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "Solo Star"}, {"shows"}} {
 		fake := fullFixture()
-		fake.english, fake.german = "English text.", "Deutscher Text."
-		out, err := runCmdWith(t, withLanguage("de-AT"), fake, args...)
-		if err != nil || !strings.Contains(out, "Deutscher Text.") || strings.Contains(out, "English text.") {
-			t.Errorf("%v: expected the German description (%v):\n%s", args, err, out)
+		fake.movies[0].Overview, fake.movies[1].Overview, fake.shows[0].Overview = "Deutscher Text.", "Deutscher Text.", "Deutscher Text."
+		fake.english, fake.austrian = "English text.", "Text aus Österreich."
+		for region, want := range map[string]string{"AT": "Text aus Österreich.", "DE": "Deutscher Text."} {
+			if out := run(t, fake, append(args, "--region", region)...); strings.Count(out, " Text") == 0 || !strings.Contains(out, want) || strings.Contains(out, "English text.") {
+				t.Errorf("%v --region %s: expected %q:\n%s", args, region, want, out)
+			}
 		}
+	}
+}
 
-		fake.german = ""
-		out, err = runCmdWith(t, withLanguage("de-AT"), fake, args...)
-		if err != nil || !strings.Contains(out, "English text.") {
-			t.Errorf("%v: expected the English description (%v):\n%s", args, err, out)
+// A missing title is shown in English, with the original one after it, also in the list of -v.
+func TestMissingTitleIsShownInEnglish(t *testing.T) {
+	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "Solo Star"}, {"shows"}, {"search", "x", "-v", "--min-votes", "9000"}} {
+		fake := fullFixture()
+		fake.englishTitle = "Parasite"
+		fake.movies = fake.movies[:1]
+		fake.movies[0].Title = "기생충"
+		fake.cast = fake.movies
+		fake.shows[0].Name, fake.shows[0].FirstAirDate = "기생충", "2020-05-01"
+		fake.details = map[int]models.MovieBundle{1: {Title: "기생충", OriginalTitle: "기생충", OriginalLanguage: "ko"}}
+
+		want := "Parasite 기생충 (2020)"
+		if len(args) > 2 {
+			want = "Parasite (2020)"
+		}
+		if out := run(t, fake, args...); !strings.Contains(out, want) {
+			t.Errorf("%v: expected %q:\n%s", args, want, out)
 		}
 	}
 }
@@ -144,22 +161,22 @@ func languagesFixture() *fakeClient {
 func TestLanguagesListsAndMarksTheLanguageInUse(t *testing.T) {
 	out := run(t, languagesFixture(), "languages")
 	last := -1
-	for _, row := range []string{"   hy-AM  Armenian\n", "   fr-FR  French    français\n", "   de-AT  German    Deutsch\n", " ✓ de-DE  German    Deutsch\n", "   ky-KG  Kyrgyz\n", "   yy-YY  yy\n"} {
+	for _, row := range []string{"   hy  Armenian\n", "   fr  French    français\n", " ✓ de  German    Deutsch\n", "   ky  Kyrgyz\n", "   yy  yy\n"} {
 		i := strings.Index(out, row)
 		if i <= last {
 			t.Errorf("row %q is missing or in the wrong place:\n%s", row, out)
 		}
 		last = i
 	}
-	for _, want := range []string{"6 languages", "In use: de-DE, from REGION=DE", "needs an update of tmdb: yy-YY"} {
+	for _, want := range []string{"5 languages", "In use: de, from REGION=DE", "needs an update of tmdb: yy"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing:\n%s", want, out)
 		}
 	}
 
-	out, err := runCmdWith(t, withLanguage("de-at"), languagesFixture(), "languages")
-	if err != nil || !strings.Contains(out, "✓ de-AT") || strings.Contains(out, "✓ de-DE") || !strings.Contains(out, "In use: de-AT, from TMDB_LANGUAGE") {
-		t.Errorf("expected de-AT to be marked (%v):\n%s", err, out)
+	out, err := runCmdWith(t, withLanguage("FR"), languagesFixture(), "languages")
+	if err != nil || !strings.Contains(out, "✓ fr") || strings.Contains(out, "✓ de") || !strings.Contains(out, "In use: fr, from TMDB_LANGUAGE") {
+		t.Errorf("expected fr to be marked (%v):\n%s", err, out)
 	}
 }
 

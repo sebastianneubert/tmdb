@@ -6,24 +6,24 @@ import (
 )
 
 type MovieDisplay struct {
-	Number       int
-	Title        string
-	EnglishTitle string
-	Year         string
-	Rating       float64
-	Votes        int
-	Providers    []string
-	TmdbID       int
-	ImdbID       string
-	Overview     string
-	Character    string
-	Genres       []string
+	Number        int
+	Title         string
+	OriginalTitle string
+	Year          string
+	Rating        float64
+	Votes         int
+	Providers     []string
+	TmdbID        int
+	ImdbID        string
+	Overview      string
+	Character     string
+	Genres        []string
 	// AgeRating is the age recommendation, e.g. "12+". Empty = unknown / not shown.
 	AgeRating string
 }
 
 func DisplayMovie(m MovieDisplay) {
-	printCardHead(m.Number, m.Title, m.EnglishTitle, m.Year)
+	printCardHead(m.Number, m.Title, m.OriginalTitle, m.Year)
 
 	facts := []string{
 		RatingStyle.Render(fmt.Sprintf("★ %.1f", m.Rating)),
@@ -43,11 +43,11 @@ func DisplayMovie(m MovieDisplay) {
 	printCardBody(facts, m.Character, m.Providers, m.Overview, links)
 }
 
-// printCardHead prints the title line of a result.
-func printCardHead(number int, title, englishTitle, year string) {
+// printCardHead prints the title line of a result, with the original title if it is another one.
+func printCardHead(number int, title, originalTitle, year string) {
 	head := fmt.Sprintf("%2d %s", number, HeadingStyle.Render(title))
-	if englishTitle != "" && englishTitle != title {
-		head += " " + OriginalTitleStyle.Render(englishTitle)
+	if originalTitle != "" && originalTitle != title {
+		head += " " + OriginalTitleStyle.Render(originalTitle)
 	}
 	if year != "" {
 		head += " " + MutedStyle.Render(year)
@@ -79,21 +79,21 @@ func truncateString(s string, maxLen int) string {
 }
 
 type ShowDisplay struct {
-	Number       int
-	Title        string
-	EnglishTitle string
-	Year         string
-	Rating       float64
-	Votes        int
-	Providers    []string
-	TmdbID       int
-	ImdbID       string
-	TvdbID       int
-	Overview     string
+	Number        int
+	Title         string
+	OriginalTitle string
+	Year          string
+	Rating        float64
+	Votes         int
+	Providers     []string
+	TmdbID        int
+	ImdbID        string
+	TvdbID        int
+	Overview      string
 }
 
 func DisplayShow(s ShowDisplay) {
-	printCardHead(s.Number, s.Title, s.EnglishTitle, s.Year)
+	printCardHead(s.Number, s.Title, s.OriginalTitle, s.Year)
 
 	facts := []string{
 		RatingStyle.Render(fmt.Sprintf("★ %.1f", s.Rating)),
