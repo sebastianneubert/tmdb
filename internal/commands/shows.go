@@ -3,11 +3,13 @@ package commands
 import (
 	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
+	"github.com/sebastianneubert/tmdb/internal/parallel"
 	"github.com/spf13/cobra"
 )
 
@@ -76,16 +78,18 @@ func runShows(cmd *cobra.Command, args []string) error {
 	resultsFound := 0
 	skipped := 0         // shows whose details could not be fetched
 	var skipReason error // why the first of them failed
+	shows = slices.DeleteFunc(shows, func(s models.Show) bool {
+		return !filters.MeetsRatingCriteria(s.VoteAverage, s.VoteCount, finalMinRating, finalMinVotes)
+	})
+	bundles := parallel.NewAhead(shows, func(s models.Show) (*models.ShowBundle, error) {
+		return client.GetShowBundle(s.ID, query.Language)
+	})
 	for _, show := range shows {
 		if resultsFound >= config.MaxResultsToDisplay {
 			break
 		}
 
-		if !filters.MeetsRatingCriteria(show.VoteAverage, show.VoteCount, finalMinRating, finalMinVotes) {
-			continue
-		}
-
-		details, err := client.GetShowBundle(show.ID, query.Language)
+		details, err := bundles.Next(config.MaxResultsToDisplay - resultsFound)
 		if err != nil {
 			if skipped == 0 {
 				skipReason = err

@@ -62,7 +62,7 @@ func TestHiddenMoviesAreSummarizedWithoutVerbose(t *testing.T) {
 		if strings.Contains(out, "Unknown Gem") {
 			t.Errorf("%v: hidden movies must only be listed with -v:\n%s", args, out)
 		}
-		if want := []int{1, 3}; !reflect.DeepEqual(fake.bundleCalls, want) {
+		if want := []int{1, 3}; !reflect.DeepEqual(fake.calls(), want) {
 			t.Errorf("%v: detail requests for %v, want only %v", args, fake.bundleCalls, want)
 		}
 	}

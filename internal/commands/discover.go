@@ -11,6 +11,7 @@ import (
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
+	"github.com/sebastianneubert/tmdb/internal/parallel"
 	"github.com/sebastianneubert/tmdb/internal/processor"
 	"github.com/spf13/cobra"
 )
@@ -99,6 +100,8 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	}
 
 	loaded, total := 0, 0 // movies that match the query
+	// Other pages than the first one can be requested at the same time, so they must not change
+	// any variables here.
 	fetch := func(page int) (*models.DiscoverResponse, error) {
 		resp, err := client.DiscoverMovies(page, query)
 		if err == nil && page == 1 && len(resp.Results) == 0 && len(query.Certifications) > 0 {
@@ -107,8 +110,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 			query.Certifications = nil
 			resp, err = client.DiscoverMovies(page, query)
 		}
-		if err == nil {
-			loaded += len(resp.Results)
+		if err == nil && page == 1 {
 			total = resp.TotalResults
 		}
 		return resp, err
@@ -129,7 +131,13 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	resultsFound := 0
 
 	err = movies.Process(
-		fetch,
+		func(page int) (*models.DiscoverResponse, error) {
+			resp, err := fetch(page)
+			if err == nil {
+				loaded += len(resp.Results)
+			}
+			return resp, err
+		},
 		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
 			resultsFound++
 			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, locale, providers, genres)
@@ -161,22 +169,31 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 // loadByRating loads all pages that are searched and returns their titles sorted by rating, best
 // first. TMDb sorts by a rating that can be slightly older than the one it returns, so a title
 // can be on a later page than a worse one. Therefore nothing can be shown before all pages are
-// loaded. It is an error if the first page fails, later ones only cause a warning.
+// loaded. It is an error if the first page fails, later ones only cause a warning. They are
+// requested at the same time.
 func loadByRating[T any](fetch func(page int) (titles []T, totalPages int, err error), rating func(T) float64) ([]T, error) {
-	var all []T
-	totalPages := 1
-	for page := 1; page <= min(totalPages, config.MaxPagesToSearch); page++ {
+	display.Status("Fetching page 1…")
+	all, totalPages, err := fetch(1)
+	if err != nil {
+		return nil, err
+	}
+
+	var numbers []int
+	for page := 2; page <= min(totalPages, config.MaxPagesToSearch); page++ {
+		numbers = append(numbers, page)
+	}
+	pages := parallel.NewAhead(numbers, func(page int) ([]T, error) {
+		titles, _, err := fetch(page)
+		return titles, err
+	})
+	for i, page := range numbers {
 		display.Status("Fetching page %d…", page)
-		titles, total, err := fetch(page)
+		titles, err := pages.Next(len(numbers) - i)
 		if err != nil {
-			if page == 1 {
-				return nil, err
-			}
 			display.Printf("Warning: Failed to fetch page %d: %v\n", page, err)
 			continue
 		}
 		all = append(all, titles...)
-		totalPages = total
 	}
 
 	sort.SliceStable(all, func(i, j int) bool { return rating(all[i]) > rating(all[j]) })

@@ -8,6 +8,7 @@ import (
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
+	"github.com/sebastianneubert/tmdb/internal/parallel"
 )
 
 // FilterConfig holds all configuration needed for processing and filtering movies
@@ -24,7 +25,7 @@ type FilterConfig struct {
 	AgeFilter *AgeFilter
 }
 
-// BundleClient is the part of the TMDb API the processor needs.
+// BundleClient is the part of the TMDb API the processor needs. It is used by several goroutines.
 type BundleClient interface {
 	GetMovieBundle(movieID int, language string) (*models.MovieBundle, error)
 }
@@ -59,6 +60,18 @@ type ProcessMovieFunc func(*models.Movie, *models.MovieBundle, []string, []strin
 // FetchFunc is the callback function type for fetching a page of movies from the API
 type FetchFunc func(page int) (*models.DiscoverResponse, error)
 
+// candidates returns the movies that pass the filters that need no request.
+func (mp *MovieProcessor) candidates(movies []models.Movie) []models.Movie {
+	var candidates []models.Movie
+	for _, movie := range movies {
+		if filters.MeetsRatingCriteria(movie.VoteAverage, movie.VoteCount, mp.config.MinRating, mp.config.MinVotes) &&
+			(mp.config.GenreFilter == "" || filters.FilterByGenre(&movie, mp.config.GenreFilter, mp.config.GenreMap)) {
+			candidates = append(candidates, movie)
+		}
+	}
+	return candidates
+}
+
 // Process fetches movies page by page, applies all filters, and calls processFunc for each matching movie
 // It returns an error if the first page cannot be fetched; failures of later pages are only warnings.
 // The apiCall parameter allows different API endpoints (top-rated, popular, search, etc.)
@@ -83,24 +96,17 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 			continue
 		}
 
-		for _, movie := range resp.Results {
+		// The streaming availability needs a request, so it is only checked for these movies.
+		candidates := mp.candidates(resp.Results)
+		bundles := parallel.NewAhead(candidates, func(movie models.Movie) (*models.MovieBundle, error) {
+			return mp.client.GetMovieBundle(movie.ID, mp.config.Language)
+		})
+		for _, movie := range candidates {
 			if resultsFound >= config.MaxResultsToDisplay {
 				break
 			}
 
-			// Apply rating and vote filters
-			if !filters.MeetsRatingCriteria(movie.VoteAverage, movie.VoteCount, mp.config.MinRating, mp.config.MinVotes) {
-				continue
-			}
-
-			// Apply genre filter
-			if mp.config.GenreFilter != "" && !filters.FilterByGenre(&movie, mp.config.GenreFilter, mp.config.GenreMap) {
-				continue
-			}
-
-			// Check streaming availability. This needs a request, so it only runs for movies
-			// that passed the filters above.
-			bundle, err := mp.client.GetMovieBundle(movie.ID, mp.config.Language)
+			bundle, err := bundles.Next(config.MaxResultsToDisplay - resultsFound)
 			if err != nil {
 				if mp.skipped == 0 {
 					mp.skipError = err

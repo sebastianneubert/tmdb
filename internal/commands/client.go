@@ -7,7 +7,7 @@ import (
 )
 
 // Client is the part of the TMDb API the commands use. *api.Client implements it;
-// tests replace it with a fake via newClient.
+// tests replace it with a fake via newClient. It is used by several goroutines.
 type Client interface {
 	GetGenres(language string) (*models.GenreListResponse, error)
 	DiscoverMovies(page int, query models.DiscoverQuery) (*models.DiscoverResponse, error)

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/sebastianneubert/tmdb/internal/commands"
 	"github.com/sebastianneubert/tmdb/internal/config"
@@ -51,9 +54,13 @@ type fakeClient struct {
 
 	langs map[string]string // language or region the last call of a method used, by method name
 
-	bundleCalls []int         // movie and show IDs the details were requested for
-	bundleErrs  map[int]error // like bundleErr, but only for these IDs
-	bundleErr   error         // returned by GetMovieBundle and GetShowBundle to simulate an API failure
+	mu          sync.Mutex                 // several goroutines make requests
+	running     int                        // detail requests at the moment
+	maxRunning  int                        // most detail requests at the same time
+	slow        func(id int) time.Duration // how long the request for details takes
+	bundleCalls []int                      // movie and show IDs the details were requested for, see calls
+	bundleErrs  map[int]error              // like bundleErr, but only for these IDs
+	bundleErr   error                      // returned by GetMovieBundle and GetShowBundle to simulate an API failure
 
 	err error // returned by the list/search/credits calls to simulate an API failure
 }
@@ -80,11 +87,36 @@ func (f *fakeClient) seen(method, language string) {
 	f.langs[method] = language
 }
 
+// startDetails records a request for details and returns a function for its end.
+func (f *fakeClient) startDetails(id int, method, language string) (end func()) {
+	f.mu.Lock()
+	f.seen(method, language)
+	f.bundleCalls = append(f.bundleCalls, id)
+	f.running++
+	f.maxRunning = max(f.maxRunning, f.running)
+	f.mu.Unlock()
+	if f.slow != nil {
+		time.Sleep(f.slow(id))
+	}
+	return func() {
+		f.mu.Lock()
+		f.running--
+		f.mu.Unlock()
+	}
+}
+
+// calls returns the IDs of bundleCalls sorted, because the requests run at the same time.
+func (f *fakeClient) calls() []int {
+	return slices.Sorted(slices.Values(f.bundleCalls))
+}
+
 func (f *fakeClient) page(p int) *models.DiscoverResponse {
 	return &models.DiscoverResponse{Page: p, Results: f.movies, TotalPages: 1, TotalResults: len(f.movies)}
 }
 
 func (f *fakeClient) DiscoverMovies(p int, query models.DiscoverQuery) (*models.DiscoverResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.seen("discover", query.Language)
 	f.queries = append(f.queries, query)
 	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
@@ -116,8 +148,7 @@ func (f *fakeClient) SearchMovie(_ string, lang string, _ string) (*models.Disco
 }
 
 func (f *fakeClient) GetMovieBundle(id int, lang string) (*models.MovieBundle, error) {
-	f.seen("bundle", lang)
-	f.bundleCalls = append(f.bundleCalls, id)
+	defer f.startDetails(id, "bundle", lang)()
 	if err := f.detailError(id); err != nil {
 		return nil, err
 	}
@@ -153,6 +184,8 @@ func (f *fakeClient) GetShowWatchProviderList(region string) (*models.ProviderLi
 }
 
 func (f *fakeClient) DiscoverShows(p int, query models.DiscoverQuery) (*models.ShowDiscoverResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.seen("discover shows", query.Language)
 	f.queries = append(f.queries, query)
 	if f.listErr != nil && (f.failPage == 0 || f.failPage == p) {
@@ -163,8 +196,7 @@ func (f *fakeClient) DiscoverShows(p int, query models.DiscoverQuery) (*models.S
 }
 
 func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, error) {
-	f.seen("show bundle", lang)
-	f.bundleCalls = append(f.bundleCalls, id)
+	defer f.startDetails(id, "show bundle", lang)()
 	if err := f.detailError(id); err != nil {
 		return nil, err
 	}

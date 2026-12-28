@@ -174,6 +174,7 @@ func TestStatusErrorsAreShort(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Retry-After", "60") // too long to wait
 				w.WriteHeader(tt.status)
 				w.Write([]byte(tt.body))
 			}))
