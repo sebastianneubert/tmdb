@@ -215,10 +215,11 @@ The index is the number shown in the list. The order can change, because it depe
 
 tmdb keeps the responses of TMDb in `~/.cache/tmdb` (or `$XDG_CACHE_HOME/tmdb`) for as long as TMDb says that they are
 valid. That is usually a few hours, sometimes only minutes, and never more than a day. A repeated command is much faster
-then. Expired files are deleted automatically, and you can delete the folder at any time. `--no-cache` asks TMDb again:
+then. Expired files are deleted automatically.
 
 ```bash
-./tmdb top --no-cache
+./tmdb top --no-cache       # ask TMDb again, works with every command
+./tmdb config clear-cache   # delete all saved responses, asks first (not with --yes)
 ```
 
 ## Missing Features

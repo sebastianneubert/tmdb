@@ -215,9 +215,10 @@ func TestCacheFolderCannotBeUsed(t *testing.T) {
 func TestCacheRemovesOnlyItsOldFiles(t *testing.T) {
 	s, dir := newCacheServer(t), t.TempDir()
 	old, soon := time.Now().Add(-2*time.Hour), time.Now().Add(time.Hour)
-	for name, keep := range map[string]bool{"a.json.gz": false, "new-1.tmp": false, "b.json.gz": true, "notes.txt": true, "new-2.tmp": true} {
+	a, b := strings.Repeat("a", 64)+".json.gz", strings.Repeat("b", 64)+".json.gz"
+	for name, keep := range map[string]bool{a: false, "new-1.tmp": false, b: true, "notes.txt": true, "backup.json.gz": true, "new-2.tmp": true} {
 		path, when := filepath.Join(dir, name), old
-		if strings.HasPrefix(name, "b") {
+		if name == b {
 			when = soon
 		} else if name == "new-2.tmp" { // another tmdb is writing it
 			when = time.Now()
@@ -235,6 +236,39 @@ func TestCacheRemovesOnlyItsOldFiles(t *testing.T) {
 		}()
 	}
 	s.genres(t, dir, "k", "de", false)
+}
+
+func TestClearCache(t *testing.T) {
+	s, dir := newCacheServer(t), t.TempDir()
+	s.genres(t, dir, "k", "de", false)
+	s.genres(t, dir, "k", "fr", false)
+	for _, name := range []string{"notes.txt", "backup.json.gz"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, size, err := api.CacheSize(dir); count != 2 || size <= 0 || err != nil {
+		t.Errorf("CacheSize() = %d, %d, %v, want 2 files", count, size, err)
+	}
+	if err := api.ClearCache(dir); err != nil {
+		t.Fatal(err)
+	}
+	if files := savedFiles(t, dir); len(files) != 2 {
+		t.Errorf("files = %v, want the two that are not from tmdb", files)
+	}
+	s.genres(t, dir, "k", "de", false)
+	s.wantRequests(t, 3)
+
+	missing := filepath.Join(dir, "missing")
+	if count, _, err := api.CacheSize(missing); count != 0 || err != nil {
+		t.Errorf("without a folder: %d, %v", count, err)
+	}
+	if err := api.ClearCache(missing); err != nil {
+		t.Errorf("without a folder: %v", err)
+	}
+	if _, _, err := api.CacheSize(filepath.Join(dir, "notes.txt")); err == nil {
+		t.Error("a file instead of a folder should be an error")
+	}
 }
 
 func TestCacheIsPrivate(t *testing.T) {

@@ -6,10 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +27,9 @@ const (
 	// of the computer was corrected.
 	maxLifetime = 24 * time.Hour
 )
+
+// cacheName is the name of a saved response, see path.
+var cacheName = regexp.MustCompile(`^[0-9a-f]{64}` + regexp.QuoteMeta(cacheSuffix) + `$`)
 
 // cache keeps responses in a folder, one compressed file for each. The modification time of a file
 // is the time when the response expires. If something does not work, there is just no saved
@@ -109,22 +115,62 @@ func (c *cache) save(url string, body []byte, header http.Header) {
 
 // removeExpired deletes the responses that are not valid any more, and what a canceled tmdb left.
 func (c *cache) removeExpired() {
-	entries, err := os.ReadDir(c.dir)
-	if err != nil {
-		return
-	}
+	files, _ := cacheFiles(c.dir)
 	now := time.Now()
+	for _, file := range files {
+		old := expired(file, now)
+		if !strings.HasSuffix(file.Name(), cacheSuffix) { // temporary, maybe another tmdb is writing it
+			old = now.Sub(file.ModTime()) > time.Hour
+		}
+		if old {
+			os.Remove(filepath.Join(c.dir, file.Name()))
+		}
+	}
+}
+
+// cacheFiles returns the files of the cache in a folder, and none if there is no folder. Everything
+// else in it does not belong to tmdb.
+func cacheFiles(dir string) ([]os.FileInfo, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the cache: %w", err)
+	}
+
+	var files []os.FileInfo
 	for _, entry := range entries {
-		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() {
+		isTemp, _ := filepath.Match(cacheTemp, entry.Name())
+		if !isTemp && !cacheName.MatchString(entry.Name()) {
 			continue
 		}
-		isTemp, _ := filepath.Match(cacheTemp, entry.Name())
-		if isTemp && now.Sub(info.ModTime()) > time.Hour ||
-			strings.HasSuffix(entry.Name(), cacheSuffix) && expired(info, now) {
-			os.Remove(filepath.Join(c.dir, entry.Name()))
+		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
+			files = append(files, info)
 		}
 	}
+	return files, nil
+}
+
+// CacheSize returns the number of saved responses in a folder and their size in bytes.
+func CacheSize(dir string) (count int, size int64, err error) {
+	files, err := cacheFiles(dir)
+	for _, file := range files {
+		size += file.Size()
+	}
+	return len(files), size, err
+}
+
+// ClearCache deletes all saved responses in a folder, and nothing else.
+func ClearCache(dir string) error {
+	files, err := cacheFiles(dir)
+	for _, file := range files {
+		// another tmdb can be faster
+		if e := os.Remove(filepath.Join(dir, file.Name())); e != nil && !errors.Is(e, fs.ErrNotExist) {
+			err = errors.Join(err, e)
+		}
+	}
+	return err
 }
 
 func expired(info os.FileInfo, now time.Time) bool {

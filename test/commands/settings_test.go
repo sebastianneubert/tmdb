@@ -280,7 +280,7 @@ func TestConfigSetAsksBeforeItSaves(t *testing.T) {
 		"enter":     {true, true, true, "\n", nil, changed, `^✓ Saved\n$`, askedChange + `$`, ""},
 		"yes":       {true, true, true, "y\n", nil, changed, `^✓ Saved\n$`, askedChange + `$`, ""},
 		"no":        {true, true, true, "n\n", nil, old, `^$`, askedChange + `Nothing changed\.\n$`, ""},
-		"no answer": {true, true, true, "", nil, old, `^$`, askedChange, "nothing was saved"},
+		"no answer": {true, true, true, "", nil, old, `^$`, askedChange, "nothing was changed"},
 		// a redirected output is no reason to save without a question, which has to be visible
 		"stdout redirected":      {true, false, true, "n\n", nil, old, `^$`, askedChange, ""},
 		"stdout redirected, yes": {true, false, true, "y\n", nil, changed, `^✓ Saved\n$`, askedChange, ""},
