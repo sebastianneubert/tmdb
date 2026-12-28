@@ -245,35 +245,63 @@ func answer(t *testing.T, text string) {
 	t.Cleanup(func() { os.Stdin = old; r.Close() })
 }
 
+// withTerminals defines which of stdin, stdout and stderr are a terminal, and returns what is
+// printed to stderr.
+func withTerminals(t *testing.T, stdin, stdout, stderr bool) (errOutput func() string) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = f
+	restore := commands.SetTerminal(func(f *os.File) bool {
+		return f == os.Stdin && stdin || f == os.Stdout && stdout || f == os.Stderr && stderr
+	})
+	t.Cleanup(func() { restore(); os.Stderr = old; f.Close() })
+	return func() string {
+		data, _ := os.ReadFile(f.Name())
+		return string(data)
+	}
+}
+
+const askedChange = `^Config file: .*\.env\nmin-votes: 1000 → 300\nSave\? \[Y/n\] `
+
 func TestConfigSetAsksBeforeItSaves(t *testing.T) {
 	const old, changed = "MIN_VOTES=1000\n", "MIN_VOTES=300\n"
 	for name, tt := range map[string]struct {
-		terminal      bool
-		answer        string
-		args          []string
-		asked, failed bool
-		file, output  string
+		stdin, stdout, stderr bool // is it a terminal?
+		answer                string
+		args                  []string
+		file                  string
+		wantOut, wantErrOut   string // regular expressions
+		wantError             string
 	}{
-		"enter":       {true, "\n", nil, true, false, changed, "✓ Saved"},
-		"yes":         {true, "y\n", nil, true, false, changed, "✓ Saved"},
-		"no":          {true, "n\n", nil, true, false, old, "Nothing changed."},
-		"no answer":   {true, "", nil, true, true, old, ""},
-		"flag":        {true, "n\n", []string{"--yes"}, false, false, changed, "✓ Saved"},
-		"no terminal": {false, "n\n", nil, false, false, changed, "✓ Saved"},
+		"enter":     {true, true, true, "\n", nil, changed, `^✓ Saved\n$`, askedChange + `$`, ""},
+		"yes":       {true, true, true, "y\n", nil, changed, `^✓ Saved\n$`, askedChange + `$`, ""},
+		"no":        {true, true, true, "n\n", nil, old, `^$`, askedChange + `Nothing changed\.\n$`, ""},
+		"no answer": {true, true, true, "", nil, old, `^$`, askedChange, "nothing was saved"},
+		// a redirected output is no reason to save without a question, which has to be visible
+		"stdout redirected":      {true, false, true, "n\n", nil, old, `^$`, askedChange, ""},
+		"stdout redirected, yes": {true, false, true, "y\n", nil, changed, `^✓ Saved\n$`, askedChange, ""},
+		"stderr redirected":      {true, true, false, "n\n", nil, old, askedChange, `^$`, ""},
+		"both redirected":        {true, false, false, "y\n", nil, old, `^$`, `^$`, "Use --yes"},
+		"both, with the flag":    {true, false, false, "", []string{"--yes"}, changed, `1000 → 300\n✓ Saved\n$`, `^$`, ""},
+		"flag":                   {true, true, true, "n\n", []string{"-y"}, changed, `1000 → 300\n✓ Saved\n$`, `^$`, ""},
+		"no input":               {false, true, true, "n\n", nil, changed, `1000 → 300\n✓ Saved\n$`, `^$`, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			answer(t, tt.answer)
-			defer commands.SetInteractive(tt.terminal)()
+			errOutput := withTerminals(t, tt.stdin, tt.stdout, tt.stderr)
 			out, err, path := withFile(t, old, append([]string{"config", "set", "min-votes", "300"}, tt.args...)...)
-			if (err != nil) != tt.failed || !strings.Contains(out, tt.output) {
-				t.Errorf("%v:\n%s", err, out)
+			if (err != nil) != (tt.wantError != "") || err != nil && !strings.Contains(err.Error(), tt.wantError) {
+				t.Errorf("error = %v, want %q", err, tt.wantError)
 			}
-			// the file and both values come first
-			if !regexp.MustCompile(`^Config file: .*\.env\nmin-votes: 1000 → 300\n`).MatchString(out) {
-				t.Errorf("the change is not shown:\n%s", out)
+			if !regexp.MustCompile(tt.wantOut).MatchString(out) {
+				t.Errorf("stdout = %q, want %s", out, tt.wantOut)
 			}
-			if strings.Contains(out, "Save? [Y/n]") != tt.asked {
-				t.Errorf("asked = %v, want %v:\n%s", !tt.asked, tt.asked, out)
+			if got := errOutput(); !regexp.MustCompile(tt.wantErrOut).MatchString(got) {
+				t.Errorf("stderr = %q, want %s", got, tt.wantErrOut)
 			}
 			if data, _ := os.ReadFile(path); !strings.HasSuffix(string(data), "\n"+tt.file) {
 				t.Errorf("file = %q, want %q", data, tt.file)
@@ -283,13 +311,14 @@ func TestConfigSetAsksBeforeItSaves(t *testing.T) {
 }
 
 func TestConfigSetDoesNotAskWithoutAChange(t *testing.T) {
-	defer commands.SetInteractive(true)()
 	for want, args := range map[string][]string{
 		"region is already AT":                         {"region", "at"},
 		"language is already (language of the region)": {"language", ""},
 	} {
 		answer(t, "")
-		if out, err, _ := withFile(t, "REGION=AT\n", append([]string{"config", "set"}, args...)...); err != nil || !strings.Contains(out, want) || strings.Contains(out, "?") {
+		errOutput := withTerminals(t, true, true, true)
+		_, err, _ := withFile(t, "REGION=AT\n", append([]string{"config", "set"}, args...)...)
+		if out := errOutput(); err != nil || !strings.Contains(out, want) || strings.Contains(out, "?") {
 			t.Errorf("%v: %v:\n%s", args, err, out)
 		}
 	}

@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -37,8 +38,8 @@ var setCmd = &cobra.Command{
 	Short: "Change a setting in your config file.",
 	Long: `Check a value and save it in the config file in use. Everything else in the file stays the same.
 
-It shows the file, the old and the new value, and asks before it saves. With --yes, or if tmdb
-does not run in a terminal (scripts), it saves without a question.
+It shows the file, the old and the new value, and asks before it saves. With --yes, or if nobody
+can answer because the input is not a terminal (pipe, cron), it saves without a question.
 
 The API key is not an argument, because it would end up in the history of your shell: tmdb asks
 for it, or reads it from a pipe. An empty language or api-base-url removes the setting, so that the
@@ -58,8 +59,23 @@ func init() {
 	setCmd.Flags().BoolP("yes", "y", false, "Save without asking")
 }
 
-// isInteractive tells whether questions can be asked. Tests replace it.
-var isInteractive = config.IsInteractive
+// isTerminal tells whether somebody types into a file or reads it. Tests replace it.
+var isTerminal = func(f *os.File) bool { return term.IsTerminal(f.Fd()) }
+
+// questionOutput returns where a question can be seen, or nil if there is nobody to answer it. Only
+// the input decides that: with a redirected output, like in `tmdb config set region BE > log`, the
+// question is shown on the other one. It is an error if both are redirected.
+func questionOutput(in io.Reader) (*os.File, error) {
+	if f, ok := in.(*os.File); !ok || !isTerminal(f) {
+		return nil, nil
+	}
+	for _, out := range []*os.File{os.Stderr, os.Stdout} {
+		if isTerminal(out) {
+			return out, nil
+		}
+	}
+	return nil, errors.New("nothing was saved, because the output is redirected and you would not see the question. Use --yes to save without it")
+}
 
 func completeSettingNames(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 	var names []string
@@ -207,9 +223,21 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return errors.New("there is no config file that can be changed, create one with `tmdb config init`")
 	}
 
+	// where the change is shown: together with the question, if there is one
+	changes := os.Stdout
+	yes, _ := cmd.Flags().GetBool("yes")
+	question, err := questionOutput(cmd.InOrStdin())
+	if err != nil && !yes {
+		return err
+	}
+	ask := question != nil && !yes
+	if ask {
+		changes = question
+	}
+
 	var value string
 	if s.Name == config.APIKeySetting {
-		if value, err = readAPIKey(cmd.InOrStdin()); err != nil {
+		if value, err = readAPIKey(cmd.InOrStdin(), cmp.Or(question, os.Stderr)); err != nil {
 			return err
 		}
 	} else {
@@ -223,27 +251,28 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	display.Println("Config file: " + shortPath(path))
+	out := display.Writer(changes)
+	fmt.Fprintln(out, "Config file: "+shortPath(path))
 	if s.InEnvironment() {
-		display.PrintWarning("The environment variable " + s.Key + " is set and overrides the config file")
+		fmt.Fprintln(out, display.Warning("The environment variable "+s.Key+" is set and overrides the config file"))
 	}
 	if old == value && (found || value == "") {
-		display.Println("Nothing to change, " + s.Name + " is already " + savedText(s, value))
+		fmt.Fprintln(out, "Nothing to change, "+s.Name+" is already "+savedText(s, value))
 		return nil
 	}
 	oldText := "not set"
 	if found {
 		oldText = savedText(s, old)
 	}
-	display.Println(fmt.Sprintf("%s: %s → %s", s.Name, oldText, savedText(s, value)))
+	fmt.Fprintf(out, "%s: %s → %s\n", s.Name, oldText, savedText(s, value))
 
-	if yes, _ := cmd.Flags().GetBool("yes"); !yes && isInteractive() {
-		save, err := config.Confirm(bufio.NewReader(cmd.InOrStdin()), cmd.OutOrStdout(), "Save?", true)
+	if ask {
+		save, err := config.Confirm(bufio.NewReader(cmd.InOrStdin()), out, "Save?", true)
 		if err != nil {
 			return errors.New("nothing was saved, the question was not answered")
 		}
 		if !save {
-			display.Println("Nothing changed.")
+			fmt.Fprintln(out, "Nothing changed.")
 			return nil
 		}
 	}
@@ -271,11 +300,11 @@ func savedText(s config.Setting, value string) string {
 }
 
 // readAPIKey asks for the API key without showing it, or reads it from a pipe.
-func readAPIKey(in io.Reader) (string, error) {
-	if f, ok := in.(*os.File); ok && term.IsTerminal(f.Fd()) {
-		fmt.Fprint(os.Stderr, "API key (https://www.themoviedb.org/settings/api): ")
+func readAPIKey(in io.Reader, out io.Writer) (string, error) {
+	if f, ok := in.(*os.File); ok && isTerminal(f) {
+		fmt.Fprint(out, "API key (https://www.themoviedb.org/settings/api): ")
 		key, err := term.ReadPassword(f.Fd())
-		fmt.Fprintln(os.Stderr)
+		fmt.Fprintln(out)
 		if err != nil {
 			return "", fmt.Errorf("reading the API key: %w", err)
 		}

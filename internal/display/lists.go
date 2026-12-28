@@ -135,8 +135,11 @@ func PrintSuccess(text string) {
 
 // PrintWarning prints a message that needs attention but is not an error.
 func PrintWarning(text string) {
-	Println(FailureStyle.Render("! " + text))
+	Println(Warning(text))
 }
+
+// Warning returns the text of PrintWarning, for a Writer.
+func Warning(text string) string { return FailureStyle.Render("! " + text) }
 
 // PrintError prints an error to stderr.
 func PrintError(err error) {

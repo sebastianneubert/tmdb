@@ -1,6 +1,10 @@
 package commands
 
-import "github.com/spf13/pflag"
+import (
+	"os"
+
+	"github.com/spf13/pflag"
+)
 
 // SetClientFactory replaces the API client factory and returns a function that restores
 // the previous one. It exists so tests can inject a fake client.
@@ -10,12 +14,12 @@ func SetClientFactory(f func(apiKey string, timeout int) (Client, error)) (resto
 	return func() { newClient = old }
 }
 
-// SetInteractive lets the commands ask questions, or not, and returns a function that restores the
-// previous behavior. It exists because tests do not run in a terminal.
-func SetInteractive(interactive bool) (restore func()) {
-	old := isInteractive
-	isInteractive = func() bool { return interactive }
-	return func() { isInteractive = old }
+// SetTerminal replaces the check whether a file (os.Stdin, os.Stdout, os.Stderr) is a terminal and
+// returns a function that restores it. It exists because tests do not run in a terminal.
+func SetTerminal(f func(*os.File) bool) (restore func()) {
+	old := isTerminal
+	isTerminal = f
+	return func() { isTerminal = old }
 }
 
 // RunCommand runs a single command (e.g. "top", "--min-rating", "8") the way the CLI would
