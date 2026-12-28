@@ -4,36 +4,29 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/spf13/cobra"
 )
 
-var (
-	genresLanguage string
-	genresRegion   string
-)
-
-var genresCmd = &cobra.Command{
-	Use:   "genres",
-	Short: "List all available movie genres.",
-	Long: `Display a list of all movie genres available on TMDb.
+func newGenresCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "genres",
+		Short: "List all available movie genres.",
+		Long: `Display a list of all movie genres available on TMDb.
 Use genre IDs or names with --genre flag in other commands.
 
-Examples:
-  tmdb genres
-  tmdb genres --region FR
-  tmdb genres --language en-US`,
-	RunE: runGenres,
-}
+The names are in the language of --language, --region, TMDB_LANGUAGE or REGION, in this order.
 
-func init() {
-	genresCmd.Flags().StringVarP(&genresRegion, "region", "r", config.DefaultRegion, "Show the genre names in the language of this region")
-	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names, overrides --region (default: the language of your region, e.g. de-DE for DE)")
+Examples:
+  tmdb config genres
+  tmdb config genres --region FR
+  tmdb config genres --language en`,
+		RunE: runGenres,
+	}
 }
 
 func runGenres(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
@@ -42,16 +35,7 @@ func runGenres(cmd *cobra.Command, args []string) error {
 
 	display.Status("Fetching genres…")
 
-	language := genresLanguage
-	if language == "" {
-		region := cfg.Region
-		if cmd.Flags().Changed("region") {
-			region = genresRegion
-		}
-		language = config.LanguageForRegion(region)
-	}
-
-	genres, _, err := fetchGenres(client, language)
+	genres, _, err := fetchGenres(client, cfg.Locale().Language)
 	if err != nil {
 		return fmt.Errorf("fetching genres: %w", err)
 	}

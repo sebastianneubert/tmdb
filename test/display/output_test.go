@@ -65,7 +65,7 @@ func TestPrintResult(t *testing.T) {
 func TestDisplayMovieCard(t *testing.T) {
 	output := captureOutput(func() {
 		display.DisplayMovie(display.MovieDisplay{
-			Number: 1, Title: "Der Pate", EnglishTitle: "The Godfather", Year: "(1972)", Rating: 8.7, Votes: 21000,
+			Number: 1, Title: "Der Pate", OriginalTitle: "The Godfather", Year: "(1972)", Rating: 8.7, Votes: 21000,
 			Providers: []string{"Netflix", "WOW"}, Genres: []string{"Drama", "Krimi"}, Character: "Michael",
 			TmdbID: 238, ImdbID: "tt0068646", Overview: "Text",
 		})

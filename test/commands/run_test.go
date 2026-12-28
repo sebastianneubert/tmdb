@@ -18,20 +18,21 @@ import (
 type fakeClient struct {
 	commands.Client
 
-	genres    []models.Genre
-	genresEN  []models.Genre // returned for en-US; falls back to genres if nil
-	movies    []models.Movie
-	providers map[int]models.RegionProviders // movie ID -> providers (missing = no data)
-	onlyIn    string                         // region the providers are limited to (empty = all regions)
-	releases  map[int]string                 // movie ID -> certification in DE
-	shows     []models.Show
-	provList  []models.ProviderInfo // nil = only Netflix
-	queries   []models.DiscoverQuery
-	listErr   error  // returned by DiscoverMovies and DiscoverShows only
-	failPage  int    // the page listErr is returned for (0 = all)
-	english   string // English description of every movie and show
-	noCerts   bool   // DiscoverMovies finds nothing if the query has certifications
-	pageSize  int    // of DiscoverMovies and DiscoverShows (0 = everything on one page)
+	genres       []models.Genre
+	genresEN     []models.Genre // returned for en; falls back to genres if nil
+	movies       []models.Movie
+	providers    map[int]models.RegionProviders // movie ID -> providers (missing = no data)
+	onlyIn       string                         // region the providers are limited to (empty = all regions)
+	releases     map[int]string                 // movie ID -> certification in DE
+	shows        []models.Show
+	provList     []models.ProviderInfo // nil = only Netflix
+	queries      []models.DiscoverQuery
+	listErr      error  // returned by DiscoverMovies and DiscoverShows only
+	failPage     int    // the page listErr is returned for (0 = all)
+	english      string // English description of every movie and show
+	englishTitle string // English title of every movie and show
+	noCerts      bool   // DiscoverMovies finds nothing if the query has certifications
+	pageSize     int    // of DiscoverMovies and DiscoverShows (0 = everything on one page)
 
 	genreErr   error    // returned by GetGenres only
 	genreCalls []string // languages of all GetGenres calls
@@ -39,6 +40,14 @@ type fakeClient struct {
 	actors     []models.Actor // result of SearchActor and GetPopularActors
 	cast       []models.Movie // result of GetActorCredits
 	creditsFor []int          // actor IDs GetActorCredits was called with
+
+	austrian string                     // description of every movie and show in de-AT
+	details  map[int]models.MovieBundle // titles of the movie details, by movie ID
+
+	translationIDs []string // result of GetTranslations
+	languages      []models.Language
+	languagesErr   error           // returned by GetLanguages only
+	regionList     []models.Region // result of GetRegions
 
 	langs map[string]string // language or region the last call of a method used, by method name
 
@@ -58,7 +67,7 @@ func (f *fakeClient) GetGenres(lang string) (*models.GenreListResponse, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	if lang == "en-US" && f.genresEN != nil {
+	if lang == "en" && f.genresEN != nil {
 		return &models.GenreListResponse{Genres: f.genresEN}, nil
 	}
 	return &models.GenreListResponse{Genres: append([]models.Genre(nil), f.genres...)}, nil
@@ -114,6 +123,9 @@ func (f *fakeClient) GetMovieBundle(id int, lang string) (*models.MovieBundle, e
 	}
 
 	b := &models.MovieBundle{ID: id, ExternalIDs: models.ExternalIDs{ImdbID: "tt000"}}
+	if d, ok := f.details[id]; ok {
+		b.Title, b.OriginalTitle, b.OriginalLanguage = d.Title, d.OriginalTitle, d.OriginalLanguage
+	}
 	b.WatchProviders.Results = f.regions(id)
 	b.Translations = f.translations()
 	if cert, ok := f.releases[id]; ok {
@@ -157,6 +169,9 @@ func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, err
 		return nil, err
 	}
 	b := &models.ShowBundle{ID: id, ExternalIDs: models.ShowExternalIDs{ImdbID: "tt000", TvdbID: 1}}
+	if d, ok := f.details[id]; ok {
+		b.Name, b.OriginalName, b.OriginalLanguage = d.Title, d.OriginalTitle, d.OriginalLanguage
+	}
 	b.WatchProviders.Results = f.regions(id)
 	b.Translations = f.translations()
 	return b, nil
@@ -164,9 +179,18 @@ func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, err
 
 func (f *fakeClient) translations() models.TranslationsResponse {
 	return models.TranslationsResponse{Translations: []models.Translation{
-		{ISO6391: "en", ISO31661: "US", Data: models.TranslationData{Overview: f.english}},
+		{ISO6391: "en", ISO31661: "US", Data: models.TranslationData{Title: f.englishTitle, Overview: f.english}},
+		{ISO6391: "de", ISO31661: "AT", Data: models.TranslationData{Overview: f.austrian}},
 	}}
 }
+
+func (f *fakeClient) GetTranslations() ([]string, error) { return f.translationIDs, f.err }
+
+func (f *fakeClient) GetRegions() (*models.RegionListResponse, error) {
+	return &models.RegionListResponse{Results: f.regionList}, f.err
+}
+
+func (f *fakeClient) GetLanguages() ([]models.Language, error) { return f.languages, f.languagesErr }
 
 func (f *fakeClient) detailError(id int) error {
 	if err := f.bundleErrs[id]; err != nil {
@@ -244,7 +268,13 @@ var testConfig = config.Config{
 // to stdout and the error that the CLI would report (and exit with code 1 for).
 func runCmd(t *testing.T, fake *fakeClient, args ...string) (string, error) {
 	t.Helper()
-	finish := withState(t, testConfig, func(string, int) (commands.Client, error) { return fake, nil })
+	return runCmdWith(t, testConfig, fake, args...)
+}
+
+// runCmdWith is runCmd with another config than testConfig.
+func runCmdWith(t *testing.T, cfg config.Config, fake *fakeClient, args ...string) (string, error) {
+	t.Helper()
+	finish := withState(t, cfg, func(string, int) (commands.Client, error) { return fake, nil })
 	err := commands.RunCommand(args)
 	return finish(), err
 }
@@ -350,8 +380,8 @@ func TestTopRejectsInvalidYear(t *testing.T) {
 func TestAPIFailuresAreReturnedAsErrors(t *testing.T) {
 	boom := errors.New("API returned status 401")
 	cases := map[string][]string{
-		"genres":         {"genres"},
-		"providers":      {"providers"},
+		"genres":         {"config", "genres"},
+		"providers":      {"config", "providers"},
 		"search":         {"search", "star"},
 		"actor search":   {"actor", "Someone"},
 		"popular actors": {"actor"},
@@ -432,14 +462,14 @@ func TestShows(t *testing.T) {
 	if len(fake.bundleCalls) != 1 {
 		t.Errorf("expected one request for the only show that passes the rating filter, got %v", fake.bundleCalls)
 	}
-	if got := fake.langs["show bundle"]; got != "de-DE" {
-		t.Errorf("details requested in %q, want de-DE", got)
+	if got := fake.langs["show bundle"]; got != "de" {
+		t.Errorf("details requested in %q, want de", got)
 	}
 }
 
 func TestGenresSortedByName(t *testing.T) {
 	fake := &fakeClient{genres: []models.Genre{{ID: 2, Name: "Western"}, {ID: 1, Name: "Action"}, {ID: 3, Name: "Drama"}}}
-	out := run(t, fake, "genres")
+	out := run(t, fake, "config", "genres")
 	if !strings.Contains(out, "3 genres") {
 		t.Errorf("expected total count:\n%s", out)
 	}
@@ -451,7 +481,7 @@ func TestGenresSortedByName(t *testing.T) {
 func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 	fake := &fakeClient{provList: []models.ProviderInfo{{ID: 8, Name: "Netflix"}, {ID: 9, Name: "Disney Plus"}}}
 
-	out := run(t, fake, "providers")
+	out := run(t, fake, "config", "providers")
 	if !strings.Contains(out, "✓ Netflix") {
 		t.Errorf("configured provider should be marked:\n%s", out)
 	}
@@ -459,7 +489,7 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 		t.Errorf("Netflix exists, no warning expected:\n%s", out)
 	}
 
-	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "providers")
+	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "config", "providers")
 	if !strings.Contains(out, "will never match: netflix") {
 		t.Errorf("expected warning for unknown provider:\n%s", out)
 	}
@@ -468,7 +498,7 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 func TestMissingAPIKeyIsReported(t *testing.T) {
 	// no key, and the real client factory
 	finish := withState(t, config.Config{Region: "DE"}, nil)
-	err := commands.RunCommand([]string{"genres"})
+	err := commands.RunCommand([]string{"config", "genres"})
 	finish()
 
 	if err == nil || !strings.Contains(err.Error(), "TMDB_API_KEY is required") {
@@ -476,14 +506,16 @@ func TestMissingAPIKeyIsReported(t *testing.T) {
 	}
 }
 
-func (f *fakeClient) SearchActor(string, string) (*models.ActorSearchResponse, error) {
+func (f *fakeClient) SearchActor(_ string, lang string) (*models.ActorSearchResponse, error) {
+	f.seen("search actor", lang)
 	if f.err != nil {
 		return nil, f.err
 	}
 	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
 }
 
-func (f *fakeClient) GetPopularActors(string, int) (*models.ActorSearchResponse, error) {
+func (f *fakeClient) GetPopularActors(lang string, _ int) (*models.ActorSearchResponse, error) {
+	f.seen("popular actors", lang)
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -499,7 +531,7 @@ func (f *fakeClient) GetActorCredits(id int, lang string) (*models.ActorCreditsR
 	return &models.ActorCreditsResponse{ID: id, Cast: f.cast}, nil
 }
 
-// The API gets a language like "de-DE", not the bare region code.
+// The API gets a language like "de", not the bare region code.
 func TestCommandsRequestTheLanguageOfTheRegion(t *testing.T) {
 	fake := &fakeClient{
 		movies:    []models.Movie{movie(1, "Film", 8.0, 5000)},
@@ -511,15 +543,15 @@ func TestCommandsRequestTheLanguageOfTheRegion(t *testing.T) {
 	run(t, fake, "top", "--region", "BR")
 	run(t, fake, "actor", "Solo Star", "--region", "BR")
 
-	for method, want := range map[string]string{"discover": "pt-BR", "credits": "pt-BR", "bundle": "pt-BR"} {
+	for method, want := range map[string]string{"discover": "pt", "credits": "pt", "bundle": "pt"} {
 		if got := fake.langs[method]; got != want {
 			t.Errorf("%s asked for language %q, want %q", method, got, want)
 		}
 	}
 
 	run(t, fake, "top") // the default region DE
-	if got := fake.langs["discover"]; got != "de-DE" {
-		t.Errorf("default language = %q, want de-DE", got)
+	if got := fake.langs["discover"]; got != "de" {
+		t.Errorf("default language = %q, want de", got)
 	}
 }
 

@@ -1,59 +1,101 @@
 package config
 
-import "strings"
+import (
+	"fmt"
+	"slices"
+	"strings"
 
-// regionLanguages maps a watch region to the TMDb language (ISO 639-1 plus ISO 3166-1) in
-// which titles and descriptions are requested for that region. Other regions get
-// fallbackLanguage, also those whose language has hardly any texts on TMDb (sq-AL, ms-MY,
-// hi-IN, ... have no description for at least 75% of 104 well-known movies).
-//
-// Regional variants like de-AT or en-GB are not used on purpose: TMDb has few translations
-// for them and does not fall back to the main language, so many movies would come back with
-// an empty description (62% of 104 well-known movies for de-AT). The texts that do exist hardly
-// differ, and en-GB, en-CA and en-AU equal en-US. Regions that share a language use the main
-// variant instead. es-MX is the exception: it is complete and has its own titles.
+	"github.com/sebastianneubert/tmdb/internal/models"
+)
+
+// LanguageSetting is the name of the optional language setting. It is not just LANGUAGE,
+// because GNU gettext uses that environment variable for values like "en_US:en".
+const LanguageSetting = "TMDB_LANGUAGE"
+
+// regionLanguages maps a region to its language (ISO 639-1). Other regions get
+// fallbackLanguage, also those whose language has hardly any texts on TMDb (sq, ms, hi, ...
+// have no description for at least 75% of 104 well-known movies).
 var regionLanguages = map[string]string{
 	// German, French, Italian, Dutch. Belgium and Luxembourg have several languages.
-	"DE": "de-DE", "AT": "de-DE", "CH": "de-DE", "LI": "de-DE",
-	"FR": "fr-FR", "LU": "fr-FR", "MC": "fr-FR", "GF": "fr-FR", "GP": "fr-FR", "PF": "fr-FR",
-	"BF": "fr-FR", "CD": "fr-FR", "CI": "fr-FR", "ML": "fr-FR", "MU": "fr-FR", "NE": "fr-FR", "SN": "fr-FR",
-	"IT": "it-IT", "SM": "it-IT", "VA": "it-IT",
-	"NL": "nl-NL", "BE": "nl-NL",
+	"DE": "de", "AT": "de", "CH": "de", "LI": "de",
+	"FR": "fr", "LU": "fr", "MC": "fr", "GF": "fr", "GP": "fr", "PF": "fr",
+	"BF": "fr", "CD": "fr", "CI": "fr", "ML": "fr", "MU": "fr", "NE": "fr", "SN": "fr",
+	"IT": "it", "SM": "it", "VA": "it",
+	"NL": "nl", "BE": "nl",
 
 	// Spanish and Portuguese
-	"ES": "es-ES", "GQ": "es-ES", "AR": "es-AR",
-	"MX": "es-MX", "BO": "es-MX", "CL": "es-MX", "CO": "es-MX", "CR": "es-MX", "CU": "es-MX",
-	"DO": "es-MX", "EC": "es-MX", "GT": "es-MX", "HN": "es-MX", "NI": "es-MX", "PA": "es-MX",
-	"PE": "es-MX", "PY": "es-MX", "SV": "es-MX", "UY": "es-MX", "VE": "es-MX",
-	"PT": "pt-PT", "AO": "pt-PT", "CV": "pt-PT", "MZ": "pt-PT", "BR": "pt-BR",
-	"AD": "ca-ES",
+	"ES": "es", "GQ": "es", "AR": "es",
+	"MX": "es", "BO": "es", "CL": "es", "CO": "es", "CR": "es", "CU": "es",
+	"DO": "es", "EC": "es", "GT": "es", "HN": "es", "NI": "es", "PA": "es",
+	"PE": "es", "PY": "es", "SV": "es", "UY": "es", "VE": "es",
+	"PT": "pt", "AO": "pt", "CV": "pt", "MZ": "pt", "BR": "pt",
+	"AD": "ca",
 
 	// Northern and Eastern Europe
-	"SE": "sv-SE", "DK": "da-DK", "NO": "no-NO", "FI": "fi-FI",
-	"EE": "et-EE", "LT": "lt-LT", "LV": "lv-LV",
-	"PL": "pl-PL", "CZ": "cs-CZ", "SK": "sk-SK", "HU": "hu-HU", "SI": "sl-SI", "HR": "hr-HR",
-	"RS": "sr-RS", "ME": "sr-RS", "BG": "bg-BG", "RO": "ro-RO", "MD": "ro-RO",
-	"GR": "el-GR", "CY": "el-GR", "UA": "uk-UA", "RU": "ru-RU", "TR": "tr-TR",
+	"SE": "sv", "DK": "da", "NO": "no", "FI": "fi",
+	"EE": "et", "LT": "lt", "LV": "lv",
+	"PL": "pl", "CZ": "cs", "SK": "sk", "HU": "hu", "SI": "sl", "HR": "hr",
+	"RS": "sr", "ME": "sr", "BG": "bg", "RO": "ro", "MD": "ro",
+	"GR": "el", "CY": "el", "UA": "uk", "RU": "ru", "TR": "tr",
 
 	// Middle East and North Africa
-	"IL": "he-IL",
-	"SA": "ar-SA", "AE": "ar-SA", "BH": "ar-SA", "DZ": "ar-SA", "EG": "ar-SA", "IQ": "ar-SA",
-	"JO": "ar-SA", "KW": "ar-SA", "LB": "ar-SA", "LY": "ar-SA", "MA": "ar-SA", "OM": "ar-SA",
-	"PS": "ar-SA", "QA": "ar-SA", "TD": "ar-SA", "TN": "ar-SA", "YE": "ar-SA",
+	"IL": "he",
+	"SA": "ar", "AE": "ar", "BH": "ar", "DZ": "ar", "EG": "ar", "IQ": "ar",
+	"JO": "ar", "KW": "ar", "LB": "ar", "LY": "ar", "MA": "ar", "OM": "ar",
+	"PS": "ar", "QA": "ar", "TD": "ar", "TN": "ar", "YE": "ar",
 
 	// Asia
-	"JP": "ja-JP", "KR": "ko-KR", "CN": "zh-CN", "TW": "zh-TW", "HK": "zh-HK",
-	"TH": "th-TH", "ID": "id-ID",
+	"JP": "ja", "KR": "ko", "CN": "zh", "TW": "zh", "HK": "zh",
+	"TH": "th", "ID": "id",
 }
 
 // fallbackLanguage is used for every region that is not in regionLanguages. The region code
 // itself is not a language: BE is Belgium, but "be" is Belarusian.
-const fallbackLanguage = "en-US"
+const fallbackLanguage = "en"
 
-// LanguageForRegion returns the TMDb language for a watch region, e.g. "AT" -> "de-DE".
+// LanguageForRegion returns the language of a region, e.g. "AT" -> "de".
 func LanguageForRegion(region string) string {
 	if lang, ok := regionLanguages[strings.ToUpper(strings.TrimSpace(region))]; ok {
 		return lang
 	}
 	return fallbackLanguage
+}
+
+// languages are the languages of /configuration/primary_translations. They are part of tmdb, so
+// that a wrong language is reported without a request.
+var languages = strings.Fields(`
+	af ar be bg bn br ca ch cs cy da de el en eo es et eu fa fi fr ga gd gl he hi hr hu hy id it ja
+	ka kk kn ko ku ky lt lv ml mn mr ms nb ne nl no oc pa pl pt ro ru si sk sl so sq sr sv sw ta te
+	th tl tr uk ur uz vi zh zu
+`)
+
+// IsLanguage reports whether tmdb accepts the language code, e.g. "de".
+func IsLanguage(language string) bool {
+	return slices.Contains(languages, normalizeLanguage(language))
+}
+
+// CheckLanguage returns an error if the value of a setting or flag is not a language of TMDb.
+// An empty value is valid, it means that the setting is not used.
+func CheckLanguage(name, value string) error {
+	if strings.TrimSpace(value) == "" || IsLanguage(value) {
+		return nil
+	}
+	if code, _, found := strings.Cut(strings.ReplaceAll(value, "_", "-"), "-"); found && IsLanguage(code) {
+		return fmt.Errorf("invalid %s %q, use only the language: %s", name, value, normalizeLanguage(code))
+	}
+	return fmt.Errorf("invalid %s %q, run `tmdb config languages` to list all languages", name, value)
+}
+
+func normalizeLanguage(language string) string {
+	return strings.ToLower(strings.TrimSpace(language))
+}
+
+// Locale returns the locale of titles, descriptions and genre names. The language is the language
+// setting, or the language of the region if there is none.
+func (c Config) Locale() models.Locale {
+	language := normalizeLanguage(c.Language)
+	if language == "" {
+		language = LanguageForRegion(c.Region)
+	}
+	return models.Locale{Language: language, Region: strings.ToUpper(strings.TrimSpace(c.Region))}
 }

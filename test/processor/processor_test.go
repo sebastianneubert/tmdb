@@ -396,7 +396,7 @@ func TestProcessorRequestsDetailsOncePerMovieAndPassesThemOn(t *testing.T) {
 	}
 	client := &bundleClient{bundles: map[int]*models.MovieBundle{1: bundle(1, "6"), 2: elsewhere, 4: bundle(4, "6")}}
 	mp := processor.NewMovieProcessor(client, processor.FilterConfig{
-		MinRating: 7, MinVotes: 100, Region: "DE",
+		MinRating: 7, MinVotes: 100, Region: "DE", Language: "de",
 		DesiredProviders: map[string]bool{"netflix": true},
 		AgeFilter:        processor.NewAgeFilter("DE", 12, false),
 	})
@@ -428,7 +428,7 @@ func TestProcessorRequestsDetailsOncePerMovieAndPassesThemOn(t *testing.T) {
 	if skipped, reason := mp.Skipped(); skipped != 1 || reason == nil {
 		t.Errorf("Skipped() = %d, %v, want the failed request of movie 3", skipped, reason)
 	}
-	if got := strings.Join(client.calls, ", "); got != "1 de-DE, 2 de-DE, 3 de-DE" {
+	if got := strings.Join(client.calls, ", "); got != "1 de, 2 de, 3 de" {
 		t.Errorf("requests = %q", got)
 	}
 }

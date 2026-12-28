@@ -30,10 +30,13 @@ go build -o tmdb cmd/main.go # or make build
 
     ```dotenv
     # tmdb version 0.7.0
-    # use the tmdb providers command to get a list of available providers for your region
+    # list all providers of your region: tmdb config providers
     PROVIDERS="Netflix,Disney Plus,Wow,Rtl+,AmazonPrime"
-    # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions
+    # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions.
+    # List all: tmdb config regions
     REGION=DE
+    # language of titles, descriptions and genre names, if it should not be the one of REGION. List all: tmdb config languages
+    # TMDB_LANGUAGE=en
     MIN_RATING=7.5
     MIN_VOTES=1000
     API_TIMEOUT_SECONDS=20
@@ -66,12 +69,17 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 # Show top rated movies filtered by release year
 ./tmdb top --year 2020 --genre comedy
 
-# list available genres in your language/region (or in another one: --region FR, --language en-US)
+# list the genres in your language (or in another one: --region FR, --language en)
 # --genre accepts these names, the English names (comedy, crime, ...) and the genre ID
-./tmdb genres
+./tmdb config genres
 
-# list available streaming providers in your language/region
-./tmdb providers
+# list the values for your config, the ones in use are marked
+./tmdb config providers   # streaming providers in your region
+./tmdb config regions     # regions with streaming providers, and their language
+./tmdb config languages   # languages for TMDB_LANGUAGE and --language
+
+# complete commands and flags with the tab key, here for zsh (also bash, fish, powershell)
+source <(./tmdb config completion zsh)
 
 # show popular movies
 ./tmdb popular --genre action
@@ -101,13 +109,40 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 `top` and `shows` are sorted by the TMDb rating, `popular` by the popularity on TMDb. Ratings are always those of TMDb,
 its API has no IMDb ratings.
 
-Titles and descriptions are in the language of your region: `REGION=AT` means German, `BE` Dutch, `CL` Spanish. Regions
-whose language has hardly any texts on TMDb are shown in English. The same goes for single descriptions and genre names
-that TMDb does not have in your language.
+`top`, `popular` and `shows` load at most the first 100 titles that match your filters and show up to 40 of them. So a
+title that is not listed can still be available: use stricter filters, or look for it with `tmdb search`. `top` and
+`popular` tell you if they found fewer than 40 movies and stopped before all were checked.
 
-All three load at most the first 100 titles that match your filters and show up to 40 of them. So a title that is not
-listed can still be available: use stricter filters, or look for it with `tmdb search`. `top` and `popular` tell you if
-they found fewer than 40 movies and stopped before all were checked.
+## Language
+
+`REGION` is a country code. It selects the streaming providers and age ratings, and also the language of titles,
+descriptions and genre names: `REGION=AT` means German, `BE` Dutch, `CL` Spanish. Regions whose language has hardly any
+texts on TMDb are shown in English. `tmdb config regions` lists all regions with their language.
+
+`TMDB_LANGUAGE` overrides the language, for example for English titles with German providers:
+
+```dotenv
+REGION=DE
+TMDB_LANGUAGE=en
+```
+
+`tmdb config languages` lists all values. Every command also has the flags `--region` (`-r`) and `--language` (`-l`):
+
+```bash
+tmdb search matrix --language fr            # French titles, streaming providers of your REGION
+tmdb top --region US --language de          # German titles, streaming providers in the US
+```
+
+`--language` comes before `TMDB_LANGUAGE`, and the language of the region is only used if neither is set. For
+`tmdb config genres` the region only selects the language, so there `--region` also comes before `TMDB_LANGUAGE`.
+
+Titles and descriptions are looked up in this order, for example with German (`de`) and the region `AT`:
+
+1. the text for this language and region (`de-AT`)
+2. the text in this language (`de`)
+3. the English text
+
+If the original title is a different one, it is shown after the title. Genre names that are missing are shown in English.
 
 ## Why is a movie not shown?
 

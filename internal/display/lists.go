@@ -70,6 +70,35 @@ func PrintIDRows(rows []IDRow, columns int) {
 	}
 }
 
+// CodeRow is an entry with a code, e.g. a language or a region.
+type CodeRow struct {
+	Code   string // e.g. "de"
+	Name   string // in English
+	Detail string // last column, may be empty
+	Marked bool   // shown with a check mark
+}
+
+// PrintCodeRows prints one line per entry. The width of some scripts differs between terminals, so
+// only the last column may contain names that are not in English.
+func PrintCodeRows(rows []CodeRow) {
+	codeWidth, nameWidth := 0, 0
+	for _, r := range rows {
+		codeWidth = max(codeWidth, lipgloss.Width(r.Code))
+		nameWidth = max(nameWidth, lipgloss.Width(r.Name))
+	}
+	for _, r := range rows {
+		code := "  " + padRight(r.Code, codeWidth)
+		if r.Marked {
+			code = SuccessStyle.Render("✓ " + padRight(r.Code, codeWidth))
+		}
+		line := code + "  " + r.Name
+		if r.Detail != "" {
+			line = code + "  " + padRight(r.Name, nameWidth) + "  " + MutedStyle.Render(r.Detail)
+		}
+		Println(" " + line)
+	}
+}
+
 // PrintWarning prints a message that needs attention but is not an error.
 func PrintWarning(text string) {
 	Println(FailureStyle.Render("! " + text))

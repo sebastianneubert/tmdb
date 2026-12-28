@@ -37,17 +37,17 @@ type movieList struct {
 // runMovieList runs the commands top and popular. TMDb applies all filters, the age limit only
 // roughly: it accepts a movie if any of its age ratings is low enough, tmdb uses the strictest.
 func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) error {
-	cfg := config.Get()
-	region, providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
+	cfg := commandConfig(cmd)
+	providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := flags.ResolveAge(cmd, cfg)
-	language := config.LanguageForRegion(region)
+	region, locale := cfg.Region, cfg.Locale()
 
 	client, err := newClient(cfg.APIKey, timeout)
 	if err != nil {
 		return err
 	}
 
-	genreList, genreMap, err := loadGenres(client, language, genre)
+	genreList, genreMap, err := loadGenres(client, locale.Language, genre)
 	if err != nil {
 		return err
 	}
@@ -76,6 +76,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		MinRating:        minRating,
 		MinVotes:         minVotes,
 		Region:           region,
+		Language:         locale.Language,
 		GenreFilter:      genre,
 		DesiredProviders: desiredProviders,
 		GenreList:        genreList,
@@ -84,7 +85,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	})
 
 	query := models.DiscoverQuery{
-		Language:    language,
+		Language:    locale.Language,
 		Region:      region,
 		ProviderIDs: providerIDs,
 		SortBy:      list.sortBy,
@@ -131,7 +132,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		fetch,
 		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
 			resultsFound++
-			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, providers, genres)
+			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, locale, providers, genres)
 			movieDisplay.AgeRating = ageFilter.AgeLabel(movie.ID)
 			display.DisplayMovie(movieDisplay)
 			return nil
@@ -212,7 +213,7 @@ func lookUpProviders(fetch func(region string) (*models.ProviderListResponse, er
 		if len(unknown) == 0 {
 			return nil, nil, errors.New("no streaming providers set, use --providers or run `tmdb init`")
 		}
-		return nil, nil, fmt.Errorf("none of your providers is known in %s: %s, run `tmdb providers --region %s` to list all",
+		return nil, nil, fmt.Errorf("none of your providers is known in %s: %s, run `tmdb config providers --region %s` to list all",
 			region, strings.Join(unknown, ", "), region)
 	}
 	return ids, unknown, nil

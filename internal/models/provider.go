@@ -26,3 +26,13 @@ type WatchProviderResponse struct {
 	ID      int                        `json:"id"`
 	Results map[string]RegionProviders `json:"results"`
 }
+
+// Region is a country TMDb has streaming providers for.
+type Region struct {
+	Code string `json:"iso_3166_1"` // e.g. "DE"
+	Name string `json:"english_name"`
+}
+
+type RegionListResponse struct {
+	Results []Region `json:"results"`
+}

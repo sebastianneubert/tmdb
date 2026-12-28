@@ -99,9 +99,11 @@ func TestDiscover(t *testing.T) {
 	check(map[string]string{"sort_by": "popularity.desc", "vote_average.gte": "", "vote_count.gte": "", "with_genres": "", "primary_release_year": "", "certification_country": "", "certification": ""})
 }
 
+var english = models.Locale{Language: "en", Region: "US"}
+
 func TestMovieBundleNeedsOneRequest(t *testing.T) {
 	f, c := newFake(t, map[string]string{"/movie/7": `{
-		"id":7, "title":"Titel", "original_title":"Titre",
+		"id":7, "title":"Titel", "original_title":"Titre", "original_language":"fr",
 		"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Netflix"}]}}},
 		"external_ids":{"imdb_id":"tt0000007"},
 		"release_dates":{"results":[{"iso_3166_1":"DE","release_dates":[{"certification":"12","type":3}]}]},
@@ -112,7 +114,7 @@ func TestMovieBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" || b.Translations.EnglishOverview() != "Text" {
+	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.OriginalLanguage != "fr" || b.LocalTitle(english) != "Title" || b.Translations.Overview(english, "") != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Netflix" {
@@ -219,7 +221,7 @@ func TestProviderList(t *testing.T) {
 func TestShowBundleNeedsOneRequest(t *testing.T) {
 	f, c := newFake(t, map[string]string{
 		"/tv/3": `{
-			"id":3, "name":"Serie", "original_name":"Série",
+			"id":3, "name":"Serie", "original_name":"Série", "original_language":"fr",
 			"watch/providers":{"results":{"DE":{"flatrate":[{"provider_name":"Wow"}]}}},
 			"external_ids":{"imdb_id":"tt3","tvdb_id":33},
 			"translations":{"translations":[{"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Series","overview":"Text"}}]}
@@ -230,7 +232,7 @@ func TestShowBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" || b.Translations.EnglishOverview() != "Text" {
+	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.OriginalLanguage != "fr" || b.LocalTitle(english) != "Series" || b.Translations.Overview(english, "") != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Wow" {
@@ -277,5 +279,31 @@ func TestActorEndpoints(t *testing.T) {
 	}
 	if got := f.lastQuery("page"); got != fmt.Sprint(4) {
 		t.Errorf("page = %q", got)
+	}
+}
+
+func TestLanguageEndpoints(t *testing.T) {
+	_, c := newFake(t, map[string]string{
+		"/configuration/primary_translations": `["de-AT","de-DE"]`,
+		"/configuration/languages":            `[{"iso_639_1":"de","english_name":"German","name":"Deutsch"}]`,
+	})
+
+	ids, err := c.GetTranslations()
+	if err != nil || len(ids) != 2 || ids[1] != "de-DE" {
+		t.Errorf("translations: %v %v", ids, err)
+	}
+	names, err := c.GetLanguages()
+	if want := (models.Language{Code: "de", EnglishName: "German", NativeName: "Deutsch"}); err != nil || len(names) != 1 || names[0] != want {
+		t.Errorf("languages: %+v %v", names, err)
+	}
+}
+
+func TestRegions(t *testing.T) {
+	_, c := newFake(t, map[string]string{
+		"/watch/providers/regions": `{"results":[{"iso_3166_1":"DE","english_name":"Germany","native_name":"Germany"}]}`,
+	})
+	r, err := c.GetRegions()
+	if want := (models.Region{Code: "DE", Name: "Germany"}); err != nil || len(r.Results) != 1 || r.Results[0] != want {
+		t.Errorf("regions: %+v %v", r, err)
 	}
 }

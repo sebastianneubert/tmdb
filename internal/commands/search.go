@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/processor"
@@ -40,11 +39,13 @@ func init() {
 }
 
 func runSearch(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 	query := strings.Join(args, " ")
 
-	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, searchGenre := searchFlags.Resolve(cmd, cfg)
+	finalProviders, finalMinRating, finalMinVotes, finalTimeout, searchGenre := searchFlags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := searchFlags.ResolveAge(cmd, cfg)
+	finalRegion := cfg.Region
+	locale := cfg.Locale()
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
@@ -52,7 +53,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
-	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), searchGenre)
+	genreList, genreMap, err := loadGenres(client, locale.Language, searchGenre)
 	if err != nil {
 		return err
 	}
@@ -71,7 +72,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	})
 	display.Status("Searching…")
 
-	searchResp, err := client.SearchMovie(query, config.LanguageForRegion(finalRegion), finalRegion)
+	searchResp, err := client.SearchMovie(query, locale.Language, finalRegion)
 	if err != nil {
 		return fmt.Errorf("searching: %w", err)
 	}
@@ -85,6 +86,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	filter := &movieFilter{
 		client:           client,
 		region:           finalRegion,
+		locale:           locale,
 		minRating:        finalMinRating,
 		minVotes:         finalMinVotes,
 		desiredProviders: desiredProviders,
@@ -109,7 +111,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		resultsFound++
 
 		genreNames := filters.GetGenreNames(m.GenreIDs, genreList)
-		movieDisplay := display.NewMovieDisplay(resultsFound, &m, details, availableProviders, genreNames)
+		movieDisplay := display.NewMovieDisplay(resultsFound, &m, details, locale, availableProviders, genreNames)
 		movieDisplay.AgeRating = ageFilter.AgeLabel(m.ID)
 		display.DisplayMovie(movieDisplay)
 	}

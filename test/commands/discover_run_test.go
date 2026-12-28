@@ -23,7 +23,7 @@ func discoverFake() *fakeClient {
 
 func TestFiltersArePassedToTMDb(t *testing.T) {
 	base := models.DiscoverQuery{
-		Language: "de-DE", Region: "DE", ProviderIDs: []int{8}, SortBy: models.SortByRating, MinRating: 7.5 - 0.05, MinVotes: 1000,
+		Language: "de", Region: "DE", ProviderIDs: []int{8}, SortBy: models.SortByRating, MinRating: 7.5 - 0.05, MinVotes: 1000,
 	}
 	with := func(change func(q *models.DiscoverQuery)) models.DiscoverQuery {
 		q := base
@@ -40,7 +40,7 @@ func TestFiltersArePassedToTMDb(t *testing.T) {
 		"year":       {[]string{"top", "--year", "2019"}, with(func(q *models.DiscoverQuery) { q.Year = 2019 })},
 		"genre name": {[]string{"top", "--genre", "Crime"}, with(func(q *models.DiscoverQuery) { q.GenreID = 80 })},
 		"genre ID":   {[]string{"popular", "--genre", "99"}, with(func(q *models.DiscoverQuery) { q.GenreID, q.SortBy = 99, models.SortByPopularity })},
-		"region":     {[]string{"top", "--region", "us"}, with(func(q *models.DiscoverQuery) { q.Region, q.Language = "US", "en-US" })},
+		"region":     {[]string{"top", "--region", "us"}, with(func(q *models.DiscoverQuery) { q.Region, q.Language = "US", "en" })},
 		"votes":      {[]string{"shows", "--min-votes", "5"}, with(func(q *models.DiscoverQuery) { q.MinVotes = 5 })},
 		"providers": {[]string{"top", "--providers", "DisneyPlus,AmazonPrime"},
 			with(func(q *models.DiscoverQuery) { q.ProviderIDs = []int{337, 9, 2100} })},
@@ -68,7 +68,7 @@ func TestUnknownProvidersAreReported(t *testing.T) {
 
 		fake := discoverFake()
 		msg := runFails(t, fake, cmd, "--providers", "Foo,Bar")
-		if !strings.Contains(msg, "none of your providers is known in DE: bar, foo") || !strings.Contains(msg, "tmdb providers --region DE") {
+		if !strings.Contains(msg, "none of your providers is known in DE: bar, foo") || !strings.Contains(msg, "tmdb config providers --region DE") {
 			t.Errorf("%s: unexpected error %q", cmd, msg)
 		}
 		if len(fake.queries) != 0 {

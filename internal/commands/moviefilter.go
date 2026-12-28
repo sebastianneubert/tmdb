@@ -1,12 +1,12 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -44,6 +44,7 @@ type hiddenMovie struct {
 type movieFilter struct {
 	client           Client
 	region           string
+	locale           models.Locale
 	minRating        float64
 	minVotes         int
 	desiredProviders map[string]bool
@@ -98,11 +99,12 @@ func (f *movieFilter) allows(movie *models.Movie) (details *models.MovieBundle, 
 func (f *movieFilter) checkDetails(h *hiddenMovie) (*models.MovieBundle, []string) {
 	h.detailsChecked = true
 
-	details, err := f.client.GetMovieBundle(h.movie.ID, config.LanguageForRegion(f.region))
+	details, err := f.client.GetMovieBundle(h.movie.ID, f.locale.Language)
 	if err != nil {
 		h.reasons = append(h.reasons, availabilityUnknown)
 		return nil, nil
 	}
+	h.movie.Title = cmp.Or(details.LocalTitle(f.locale), h.movie.GetTitle())
 	h.providers = details.WatchProviders.Results[f.region]
 
 	available, ok := filters.CheckAvailability(h.providers, f.desiredProviders)

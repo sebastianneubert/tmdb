@@ -23,32 +23,22 @@ subscribed streaming services with params and filters that match your criteria.`
 	// problem, so the usage text is only shown for wrong arguments and flags.
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
-		return checkRegion(cmd)
+		return checkGlobals(cmd)
 	},
-}
-
-// checkRegion reports a wrong region before the first request. TMDb would just answer in
-// English or find nothing. Commands without --region do not use the region.
-func checkRegion(cmd *cobra.Command) error {
-	flag := cmd.Flags().Lookup("region")
-	if flag == nil {
-		return nil
-	}
-	if flag.Changed {
-		return config.CheckRegion(flag.Value.String())
-	}
-	return config.CheckRegion(config.Get().Region)
 }
 
 func init() {
 	cobra.OnInitialize(initConfig)
+	registerGlobalFlags(rootCmd)
 	rootCmd.AddCommand(topCmd)
 	rootCmd.AddCommand(popularCmd)
 	rootCmd.AddCommand(actorCmd)
 	rootCmd.AddCommand(showsCmd)
 	rootCmd.AddCommand(searchCmd)
-	rootCmd.AddCommand(genresCmd)
-	rootCmd.AddCommand(providersCmd)
+	rootCmd.AddCommand(configCmd)
+	addCompletionToConfig()
+	rootCmd.AddCommand(movedToConfig(newGenresCmd()))
+	rootCmd.AddCommand(movedToConfig(newProvidersCmd()))
 	rootCmd.AddCommand(initCmd)
 }
 
@@ -81,7 +71,7 @@ func initConfig() {
 	}
 
 	cmd, _, err := rootCmd.Find(args)
-	if err != nil || cmd == rootCmd {
+	if err != nil || cmd == rootCmd || cmd == configCmd { // both only show the help
 		quiet = true
 	}
 	for c := cmd; c != nil; c = c.Parent() {
@@ -118,7 +108,6 @@ func Execute() {
 
 func bindCommandFlags(cmd *cobra.Command) {
 	viper.BindPFlag("PROVIDERS", cmd.Flags().Lookup("providers"))
-	viper.BindPFlag("REGION", cmd.Flags().Lookup("region"))
 	viper.BindPFlag("MIN_RATING", cmd.Flags().Lookup("min-rating"))
 	viper.BindPFlag("MIN_VOTES", cmd.Flags().Lookup("min-votes"))
 	viper.BindPFlag("API_TIMEOUT_SECONDS", cmd.Flags().Lookup("timeout"))

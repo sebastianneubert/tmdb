@@ -27,7 +27,7 @@ func CheckRegion(region string) error {
 		return fmt.Errorf("invalid region %q, use GB for the United Kingdom", region)
 	}
 	if !slices.Contains(countryCodes, code) {
-		return fmt.Errorf("invalid region %q, use a country code like DE", region)
+		return fmt.Errorf("invalid region %q, use a country code like DE, see `tmdb config regions`", region)
 	}
 	return nil
 }

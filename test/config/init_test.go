@@ -23,7 +23,7 @@ func isolate(t *testing.T) (workDir, configDir string) {
 
 	// An empty value counts as "not set" for viper.
 	for _, key := range []string{
-		"TMDB_API_KEY", "REGION", "PROVIDERS", "MIN_RATING", "MIN_VOTES",
+		"TMDB_API_KEY", "REGION", "TMDB_LANGUAGE", "PROVIDERS", "MIN_RATING", "MIN_VOTES",
 		"API_TIMEOUT_SECONDS", "API_BASE_URL", "MAX_AGE", "INCLUDE_UNRATED", "DEBUG",
 	} {
 		t.Setenv(key, "")

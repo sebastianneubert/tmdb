@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -14,37 +13,31 @@ import (
 )
 
 var (
-	providersRegion string
 	providersSearch string
 )
 
-var providersCmd = &cobra.Command{
-	Use:   "providers",
-	Short: "List streaming providers known to TMDb for a region.",
-	Long: `Display the streaming providers TMDb knows for a region, exactly as TMDb names them.
+func newProvidersCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "providers",
+		Short: "List streaming providers known to TMDb for a region.",
+		Long: `Display the streaming providers TMDb knows for a region, exactly as TMDb names them.
 Providers matched by your current --providers setting are marked with a check mark.
 Entries of your setting that match no provider at all are reported as well.
 
 Examples:
-  tmdb providers
-  tmdb providers --region AT
-  tmdb providers --search disney`,
-	RunE: runProviders,
-}
-
-func init() {
-	providersCmd.Flags().StringVarP(&providersRegion, "region", "r", config.DefaultRegion, "Watch region")
-	providersCmd.Flags().StringVarP(&providersSearch, "search", "s", "", "Only show providers whose name contains this text")
+  tmdb config providers
+  tmdb config providers --region AT
+  tmdb config providers --search disney`,
+		RunE: runProviders,
+	}
+	cmd.Flags().StringVarP(&providersSearch, "search", "s", "", "Only show providers whose name contains this text")
+	return cmd
 }
 
 func runProviders(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
 	region := cfg.Region
-	if cmd.Flags().Changed("region") {
-		region = providersRegion
-	}
-	region = normalizeRegion(region)
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {

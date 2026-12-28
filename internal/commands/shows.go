@@ -25,9 +25,10 @@ func init() {
 }
 
 func runShows(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
-	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, _ := showsFlags.Resolve(cmd, cfg)
+	finalProviders, finalMinRating, finalMinVotes, finalTimeout, _ := showsFlags.Resolve(cmd, cfg)
+	finalRegion := cfg.Region
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
@@ -51,8 +52,9 @@ func runShows(cmd *cobra.Command, args []string) error {
 	})
 	printUnknownProviders(finalRegion, unknown)
 
+	locale := cfg.Locale()
 	query := models.DiscoverQuery{
-		Language:    config.LanguageForRegion(finalRegion),
+		Language:    locale.Language,
 		Region:      finalRegion,
 		ProviderIDs: providerIDs,
 		SortBy:      models.SortByRating,
@@ -98,23 +100,18 @@ func runShows(cmd *cobra.Command, args []string) error {
 		}
 
 		resultsFound++
-		englishTitle := details.EnglishTitle()
-		if englishTitle == "" {
-			englishTitle = show.OriginalName
-		}
-
 		display.DisplayShow(display.ShowDisplay{
-			Number:       resultsFound,
-			Title:        show.GetTitle(),
-			EnglishTitle: englishTitle,
-			Year:         show.GetYear(),
-			Rating:       show.VoteAverage,
-			Votes:        show.VoteCount,
-			Providers:    availableProviders,
-			TmdbID:       show.ID,
-			ImdbID:       details.ExternalIDs.ImdbID,
-			TvdbID:       details.ExternalIDs.TvdbID,
-			Overview:     cmp.Or(show.Overview, details.Translations.EnglishOverview()),
+			Number:        resultsFound,
+			Title:         cmp.Or(details.LocalTitle(locale), show.GetTitle()),
+			OriginalTitle: cmp.Or(details.OriginalName, show.OriginalName),
+			Year:          show.GetYear(),
+			Rating:        show.VoteAverage,
+			Votes:         show.VoteCount,
+			Providers:     availableProviders,
+			TmdbID:        show.ID,
+			ImdbID:        details.ExternalIDs.ImdbID,
+			TvdbID:        details.ExternalIDs.TvdbID,
+			Overview:      details.Translations.Overview(locale, show.Overview),
 		})
 	}
 
