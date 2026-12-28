@@ -27,13 +27,14 @@ func TestLocalTitle(t *testing.T) {
 		translations []models.Translation
 		want         string
 	}{
-		"title of the region":              {"Deutsch", "ko", []models.Translation{english, text("de", "DE", "Deutsch", ""), text("de", "AT", "Austria", "")}, "Austria"},
-		"title of the language":            {"Deutsch", "ko", []models.Translation{english, text("de", "DE", "Deutsch", ""), text("de", "AT", "", "")}, "Deutsch"},
-		"another language of the region":   {"Deutsch", "ko", []models.Translation{text("hr", "AT", "Naslov", "")}, "Deutsch"},
-		"English if there is none":         {"Original", "ko", []models.Translation{english, text("de", "DE", "", "Text")}, "English"},
-		"original in the same language":    {"Original", "de", []models.Translation{english}, "Original"},
-		"original if English has none too": {"Original", "en", []models.Translation{text("en", "US", "", "Text")}, "Original"},
-		"no translations":                  {"Original", "ko", nil, "Original"},
+		"title of the region":               {"Deutsch", "ko", []models.Translation{english, text("de", "DE", "Deutsch", ""), text("de", "AT", "Austria", "")}, "Austria"},
+		"title of the language":             {"Deutsch", "ko", []models.Translation{english, text("de", "DE", "Deutsch", ""), text("de", "AT", "", "")}, "Deutsch"},
+		"another language of the region":    {"Deutsch", "ko", []models.Translation{text("hr", "AT", "Naslov", "")}, "Deutsch"},
+		"English if there is none":          {"Original", "ko", []models.Translation{english, text("de", "DE", "", "Text")}, "English"},
+		"title is the same as the original": {"Original", "sv", []models.Translation{english, text("de", "DE", "Original", "")}, "Original"},
+		"original in the same language":     {"Original", "de", []models.Translation{english}, "Original"},
+		"original if English has none too":  {"Original", "en", []models.Translation{text("en", "US", "", "Text")}, "Original"},
+		"no translations":                   {"Original", "ko", nil, "Original"},
 	} {
 		texts := models.TranslationsResponse{Translations: tt.translations}
 		movie := models.MovieBundle{Title: tt.requested, OriginalTitle: "Original", OriginalLanguage: tt.language, Translations: texts}

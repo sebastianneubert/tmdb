@@ -1,6 +1,9 @@
 package models
 
-import "cmp"
+import (
+	"cmp"
+	"slices"
+)
 
 // MovieBundle is the response of /movie/{id} with everything tmdb needs to filter and show a
 // movie appended to it, so that one request per movie is enough.
@@ -64,13 +67,16 @@ func (r TranslationsResponse) Overview(locale Locale, requested string) string {
 }
 
 // title is Overview for titles. TMDb returns the original title if it has none in the requested
-// language, and leaves the title of a translation empty if it is the same as the original one.
+// language, and mostly leaves the title of a translation empty if it is the same as the original.
 func (r TranslationsResponse) title(locale Locale, requested, original, originalLanguage string) string {
 	texts := r.in(locale.String())
 	if title := cmp.Or(texts.Title, texts.Name); title != "" {
 		return title
 	}
-	if requested != original || originalLanguage == locale.Language {
+	isTranslated := slices.ContainsFunc(r.Translations, func(t Translation) bool {
+		return t.ISO6391 == locale.Language && cmp.Or(t.Data.Title, t.Data.Name) == requested
+	})
+	if requested != original || originalLanguage == locale.Language || isTranslated {
 		return requested
 	}
 	english := r.in(englishLocale)
