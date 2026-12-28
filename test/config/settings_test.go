@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -30,6 +31,23 @@ func TestFindSetting(t *testing.T) {
 	}
 }
 
+// Every value of the config can be shown and changed.
+func TestSettingsAreComplete(t *testing.T) {
+	keys := map[string]bool{}
+	for _, s := range config.Settings() {
+		keys[s.Key] = true
+	}
+	fields := reflect.TypeFor[config.Config]()
+	for i := range fields.NumField() {
+		if key := fields.Field(i).Tag.Get("mapstructure"); !keys[key] {
+			t.Errorf("%s (%s) is missing in Settings()", fields.Field(i).Name, key)
+		}
+	}
+	if len(keys) != fields.NumField() {
+		t.Errorf("%d settings, but Config has %d fields", len(keys), fields.NumField())
+	}
+}
+
 func TestSettingParse(t *testing.T) {
 	for _, tt := range []struct{ name, value, want string }{
 		{"region", "be", "BE"}, {"language", "FR", "fr"}, {"language", "", ""},
@@ -37,6 +55,8 @@ func TestSettingParse(t *testing.T) {
 		{"min-rating", "7", "7"}, {"min-rating", "7.50", "7.5"}, {"min-rating", "0", "0"}, {"min-rating", "10", "10"},
 		{"min-votes", "0", "0"}, {"max-age", "12", "12"}, {"timeout", "1", "1"},
 		{"include-unrated", "TRUE", "true"}, {"api-key", "abc123", "abc123"},
+		{"debug", "1", "true"}, {"debug", "false", "false"},
+		{"api-base-url", "http://localhost:8080/3", "http://localhost:8080/3"}, {"api-base-url", "", ""},
 	} {
 		if got, err := setting(t, tt.name).Parse(tt.value); err != nil || got != tt.want {
 			t.Errorf("%s %q = %q, %v, want %q", tt.name, tt.value, got, err, tt.want)
@@ -45,7 +65,9 @@ func TestSettingParse(t *testing.T) {
 	for name, values := range map[string][]string{
 		"region": {"", "Germany", "UK"}, "language": {"german", "de-DE"}, "providers": {"", " , ", `a"b`, "a$HOME", `a\b`, "a\nb"},
 		"min-rating": {"", "abc", "-1", "10.1", "NaN"}, "min-votes": {"", "-1", "1.5"}, "max-age": {"-1", "x"},
-		"timeout": {"0", ""}, "include-unrated": {"", "maybe"}, "api-key": {"", "your_api_key_here", "a b", "a$b"},
+		"timeout": {"0", ""}, "include-unrated": {"", "maybe"}, "debug": {"", "abc"},
+		"api-base-url": {"localhost:8080", "ftp://x/3", "https://", "http://:80", "https://x/3?a=b", "https://x/#a", "https://x/$HOME", "https://x y"},
+		"api-key":      {"", "your_api_key_here", "a b", "a$b"},
 	} {
 		for _, value := range values {
 			if _, err := setting(t, name).Parse(value); err == nil {

@@ -72,7 +72,7 @@ func InitWith(opts InitOptions) {
 	viper.SetDefault("API_TIMEOUT_SECONDS", DefaultTimeout)
 	viper.SetDefault("MAX_AGE", DefaultMaxAge)
 	viper.SetDefault("INCLUDE_UNRATED", false)
-	viper.SetDefault("API_BASE_URL", DefaultAPIBaseURL)
+	viper.SetDefault(BaseURLSetting, DefaultAPIBaseURL)
 	viper.SetDefault("DEBUG", DefaultDebug)
 	viper.SetDefault("TMDB_API_KEY", "")
 

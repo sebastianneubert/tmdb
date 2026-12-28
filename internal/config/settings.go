@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +15,9 @@ import (
 // APIKeySetting is the name of the setting with the API key, which is never shown completely.
 const APIKeySetting = "api-key"
 
+// BaseURLSetting is the key of the setting with the address of the TMDb API.
+const BaseURLSetting = "API_BASE_URL"
+
 // Setting is a value of the config that `tmdb config get` shows and `tmdb config set` changes.
 type Setting struct {
 	Name string // on the command line, the name of the flag if there is one: "min-rating"
@@ -22,7 +26,7 @@ type Setting struct {
 	Parse func(value string) (string, error)
 }
 
-// Settings returns all settings in the order they are shown.
+// Settings returns all settings of Config in the order they are shown.
 func Settings() []Setting {
 	return []Setting{
 		{"region", regionName, func(v string) (string, error) { return strings.ToUpper(v), CheckRegion(v) }},
@@ -31,8 +35,10 @@ func Settings() []Setting {
 		{"min-rating", "MIN_RATING", numberBetween("min-rating", 0, 10)},
 		{"min-votes", "MIN_VOTES", wholeNumberFrom("min-votes", 0)},
 		{"max-age", "MAX_AGE", wholeNumberFrom("max-age", 0)},
-		{"include-unrated", "INCLUDE_UNRATED", parseBool},
+		{"include-unrated", "INCLUDE_UNRATED", trueOrFalse("include-unrated")},
 		{"timeout", "API_TIMEOUT_SECONDS", wholeNumberFrom("timeout", 1)},
+		{"api-base-url", BaseURLSetting, parseBaseURL},
+		{"debug", "DEBUG", trueOrFalse("debug")},
 		{APIKeySetting, apiKeyName, parseAPIKey},
 	}
 }
@@ -92,12 +98,26 @@ func parseAPIKey(value string) (string, error) {
 	return value, nil
 }
 
-func parseBool(value string) (string, error) {
-	b, err := strconv.ParseBool(value)
-	if err != nil {
-		return "", fmt.Errorf("invalid include-unrated %q, use true or false", value)
+// parseBaseURL accepts an empty value, which stands for the default.
+func parseBaseURL(value string) (string, error) {
+	if value == "" {
+		return "", nil
 	}
-	return strconv.FormatBool(b), nil
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(value, "?# ") {
+		return "", fmt.Errorf("invalid api-base-url %q, use an address like %s", value, DefaultAPIBaseURL)
+	}
+	return value, checkCharacters("api-base-url", value)
+}
+
+func trueOrFalse(name string) func(string) (string, error) {
+	return func(value string) (string, error) {
+		b, err := strconv.ParseBool(value)
+		if err != nil {
+			return "", fmt.Errorf("invalid %s %q, use true or false", name, value)
+		}
+		return strconv.FormatBool(b), nil
+	}
 }
 
 func numberBetween(name string, lowest, highest float64) func(string) (string, error) {

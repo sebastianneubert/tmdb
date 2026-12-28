@@ -38,8 +38,8 @@ var setCmd = &cobra.Command{
 	Long: `Check a value and save it in the config file in use. Everything else in the file stays the same.
 
 The API key is not an argument, because it would end up in the history of your shell: tmdb asks
-for it, or reads it from a pipe. An empty language removes the setting, so that the language of
-your region is used again.
+for it, or reads it from a pipe. An empty language or api-base-url removes the setting, so that the
+language of your region or the default is used again.
 
 Examples:
   tmdb config set region BE
@@ -126,6 +126,8 @@ func describeSetting(s config.Setting) (value, source string, problem error) {
 			return "", "unknown, because the region is wrong", nil
 		}
 		return config.LanguageForRegion(region), "language of the region", nil
+	case s.Key == config.BaseURLSetting && strings.TrimSpace(value) == "":
+		return config.DefaultAPIBaseURL, "default", nil
 	}
 	return value, source, problem
 }
@@ -188,8 +190,10 @@ func runSet(cmd *cobra.Command, args []string) error {
 	switch {
 	case s.Name == config.APIKeySetting:
 		value = maskKey(value)
-	case value == "":
+	case value == "" && s.Key == config.LanguageSetting:
 		value = "(language of the region)"
+	case value == "":
+		value = "(default)"
 	}
 	display.PrintSuccess(fmt.Sprintf("Saved %s: %s", s.Name, value))
 	display.PrintHint(shortPath(path))

@@ -116,6 +116,32 @@ func TestConfigSetCorrectsAWrongValue(t *testing.T) {
 	}
 }
 
+// All commands stop with DEBUG=abc and refer to config get, so it has to be shown there.
+func TestConfigFindsAndCorrectsAWrongDebugValue(t *testing.T) {
+	out, err, _ := withFile(t, "DEBUG=abc\nREGION=AT\n", "config", "get")
+	if err != nil || !regexp.MustCompile(` ! debug +abc +config file\n`).MatchString(out) || !strings.Contains(out, `invalid debug "abc"`) {
+		t.Errorf("%v:\n%s", err, out)
+	}
+	_, err, path := withFile(t, "DEBUG=abc\nREGION=AT\n", "config", "set", "debug", "false")
+	if data, _ := os.ReadFile(path); err != nil || !strings.HasSuffix(string(data), "\nDEBUG=false\nREGION=AT\n") {
+		t.Errorf("%v: %q", err, data)
+	}
+}
+
+func TestConfigResetsTheBaseURL(t *testing.T) {
+	out, err, path := withFile(t, "API_BASE_URL=http://localhost:1/3\n", "config", "set", "api-base-url", "")
+	if err != nil || !strings.Contains(out, "Saved api-base-url: (default)") {
+		t.Errorf("%v:\n%s", err, out)
+	}
+	if data, _ := os.ReadFile(path); !strings.HasSuffix(string(data), "\n# API_BASE_URL=http://localhost:1/3\n") {
+		t.Errorf("file = %q", data)
+	}
+	// an empty value in the file stands for the default too
+	if out, err, _ := withFile(t, "API_BASE_URL=\n", "config", "get", "api-base-url"); err != nil || out != config.DefaultAPIBaseURL+"\n" {
+		t.Errorf("get = %q, %v", out, err)
+	}
+}
+
 func TestConfigSetErrorsDoNotChangeTheFile(t *testing.T) {
 	const content = "REGION=AT\n"
 	for want, args := range map[string][]string{
