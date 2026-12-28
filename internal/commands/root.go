@@ -2,6 +2,7 @@ package commands
 
 import (
 	"os"
+	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
@@ -31,7 +32,8 @@ subscribed streaming services with params and filters that match your criteria.`
 }
 
 // checkRegion reports a wrong region before the first request. TMDb would just answer in
-// English or find nothing. Commands without --region do not use the region.
+// English or find nothing. Commands without --region do not use the region, and --language
+// replaces the REGION of the config.
 func checkRegion(cmd *cobra.Command) error {
 	flag := cmd.Flags().Lookup("region")
 	if flag == nil {
@@ -40,20 +42,33 @@ func checkRegion(cmd *cobra.Command) error {
 	if flag.Changed {
 		return config.CheckRegion(flag.Value.String())
 	}
+	if languageFlag(cmd) != "" {
+		return nil
+	}
 	return config.CheckRegion(config.Get().Region)
 }
 
 // checkLanguage reports a wrong language before the first request. TMDb would just answer in
 // English. It only checks the setting for commands that use it: `tmdb languages` has to work
-// with a wrong one, because the error message refers to it.
+// with a wrong one, because the error message refers to it. The order is the one of
+// config.GenreLanguage: for genres --language and --region both replace the setting.
 func checkLanguage(cmd *cobra.Command) error {
-	if flag := cmd.Flags().Lookup("language"); flag != nil && flag.Value.String() != "" {
-		return config.CheckLanguage("--language", flag.Value.String())
+	if language := languageFlag(cmd); language != "" {
+		return config.CheckLanguage("--language", language)
 	}
-	if cmd.Flags().Lookup("region") == nil || cmd.Name() == "providers" {
+	region := cmd.Flags().Lookup("region")
+	if region == nil || cmd.Name() == "providers" || cmd.Name() == "genres" && region.Changed {
 		return nil
 	}
 	return config.CheckLanguage(config.LanguageSetting, config.Get().Language)
+}
+
+// languageFlag returns the value of --language, "" if it is not set or the command has none.
+func languageFlag(cmd *cobra.Command) string {
+	if flag := cmd.Flags().Lookup("language"); flag != nil {
+		return strings.TrimSpace(flag.Value.String())
+	}
+	return ""
 }
 
 func init() {

@@ -102,6 +102,44 @@ func TestInvalidLanguageFailsBeforeTheFirstRequest(t *testing.T) {
 	}
 }
 
+// A flag of genres that replaces a setting also replaces its check.
+func TestGenresOnlyChecksTheSettingsItUses(t *testing.T) {
+	for _, tt := range []struct {
+		language, region string // settings
+		args             []string
+		want             string // requested language
+		err              string
+	}{
+		{"german", "DE", []string{"--region", "IT"}, "it", ""},
+		{"german", "DE", []string{"--language", "en"}, "en", ""},
+		{"", "Germany", []string{"--language", "en"}, "en", ""},
+		{"german", "Germany", []string{"--language", "en"}, "en", ""},
+		{"german", "Germany", []string{"--region", "IT"}, "it", ""},
+		{"german", "DE", nil, "", `invalid TMDB_LANGUAGE "german"`},
+		{"", "Germany", nil, "", `invalid region "Germany"`},
+		{"", "Germany", []string{"--language", " "}, "", `invalid region "Germany"`},
+		// a wrong flag is always an error
+		{"", "DE", []string{"--language", "en", "--region", "Germany"}, "", `invalid region "Germany"`},
+		{"", "DE", []string{"--language", "german", "--region", "IT"}, "", `invalid --language "german"`},
+	} {
+		cfg := withLanguage(tt.language)
+		cfg.Region = tt.region
+		fake := genreFixture()
+		_, err := runCmdWith(t, cfg, fake, append([]string{"genres"}, tt.args...)...)
+		if tt.err == "" && err != nil || tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)) {
+			t.Errorf("%+v: got error %v", tt, err)
+		}
+		if got := fake.langs["genres"]; got != tt.want {
+			t.Errorf("%+v: requested %q", tt, got)
+		}
+	}
+
+	// for the other commands --region does not replace the language setting
+	if _, err := runCmdWith(t, withLanguage("german"), fullFixture(), "top", "--region", "US"); err == nil {
+		t.Error("top --region US with TMDB_LANGUAGE=german: expected an error")
+	}
+}
+
 func TestInvalidLanguageDoesNotStopCommandsThatDoNotUseIt(t *testing.T) {
 	fake := fullFixture()
 	fake.translationIDs = []string{"de-DE"}
