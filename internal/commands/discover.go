@@ -211,7 +211,7 @@ func lookUpProviders(fetch func(region string) (*models.ProviderListResponse, er
 
 	if len(ids) == 0 {
 		if len(unknown) == 0 {
-			return nil, nil, errors.New("no streaming providers set, use --providers or run `tmdb init`")
+			return nil, nil, errors.New("no streaming providers set, use --providers or run `tmdb config set providers`")
 		}
 		return nil, nil, fmt.Errorf("none of your providers is known in %s: %s, run `tmdb config providers --region %s` to list all",
 			region, strings.Join(unknown, ", "), region)

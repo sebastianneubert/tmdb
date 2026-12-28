@@ -24,7 +24,7 @@ Without TMDB_LANGUAGE the language of your REGION is used.`,
 }
 
 func runLanguages(cmd *cobra.Command, args []string) error {
-	cfg := commandConfig(cmd)
+	cfg := config.Get()
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
@@ -67,7 +67,7 @@ func runLanguages(cmd *cobra.Command, args []string) error {
 	} else {
 		display.PrintHint(fmt.Sprintf("In use: %s, %s", inUse, source))
 	}
-	display.PrintHint("Change it with " + config.LanguageSetting + " in your config or --language, e.g. " + config.LanguageSetting + "=en")
+	display.PrintHint("Change it with: tmdb config set language en")
 
 	if unsupported := slices.DeleteFunc(codes, config.IsLanguage); len(unsupported) > 0 {
 		display.PrintHint("New on TMDb, needs an update of tmdb: " + strings.Join(unsupported, ", "))
@@ -83,14 +83,11 @@ func languageInUse(cfg config.Config) (language, source, problem string) {
 			return "", "", fmt.Sprintf("Your %s %q is not a valid language", config.LanguageSetting, cfg.Language)
 		}
 		source = "from " + config.LanguageSetting
-		if languageFlag() != "" {
-			source = "from --language"
-		}
 	} else {
 		if err := config.CheckRegion(cfg.Region); err != nil {
 			return "", "", err.Error()
 		}
-		source = "the language of the region " + cfg.Region
+		source = "the language of the region " + normalizeRegion(cfg.Region)
 	}
 	return cfg.Locale().Language, source, ""
 }

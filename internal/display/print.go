@@ -26,6 +26,9 @@ func stdout() io.Writer {
 	return styledWriter
 }
 
+// Writer returns a color-aware writer for text with styles that does not belong on stdout.
+func Writer(f *os.File) io.Writer { return colorprofile.NewWriter(f, os.Environ()) }
+
 // Println is fmt.Println for text that contains styles.
 func Println(a ...any) {
 	ClearStatus()

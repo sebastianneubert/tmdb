@@ -6,20 +6,23 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// configCmd groups the commands that list values for the config and the filters.
+// configCmd groups the commands for the config, and those that list values for it.
 var configCmd = &cobra.Command{
 	Use:   "config",
-	Short: "List regions, languages, providers and genres, and set up shell completion.",
-	Long: `Lists what TMDb knows, so that you can look up the values for your config and for the flags of
-the other commands. The values of your config are marked with a check mark. It also generates the
-scripts for shell completion.
+	Short: "Show and change your settings, and list the values you can use.",
+	Long: `Create your config file (init), show your settings (get) and change them (set).
 
-Use tmdb init to create the config file.`,
+The other commands list what TMDb knows, so that you can look up the values for your settings and
+for the flags of the other commands: regions, languages, providers and genres. Your own values are
+marked with a check mark. completion generates the scripts for shell completion.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 }
 
 func init() {
+	configCmd.AddCommand(newInitCmd())
+	configCmd.AddCommand(getCmd)
+	configCmd.AddCommand(setCmd)
 	configCmd.AddCommand(regionsCmd)
 	configCmd.AddCommand(languagesCmd)
 	configCmd.AddCommand(newProvidersCmd())
@@ -47,5 +50,11 @@ func addCompletionToConfig() {
 // but it is not listed in the help and tells the new name on stderr.
 func movedToConfig(cmd *cobra.Command) *cobra.Command {
 	cmd.Deprecated = "use `tmdb config " + cmd.Name() + "`"
+	return cmd
+}
+
+// hidden keeps the old name of a command without listing it or telling the new name.
+func hidden(cmd *cobra.Command) *cobra.Command {
+	cmd.Hidden = true
 	return cmd
 }

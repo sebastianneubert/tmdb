@@ -104,17 +104,17 @@ func TestWrongFlagsAreErrorsForEveryCommand(t *testing.T) {
 	}
 }
 
-func TestListsMarkTheValuesOfTheFlags(t *testing.T) {
-	for want, args := range map[string][]string{
-		"In use: fr, from --language":               {"config", "languages", "--language", "fr"},
-		"In use: fr, the language of the region FR": {"config", "languages", "--region", "FR"},
-	} {
-		if out := run(t, languagesFixture(), args...); !strings.Contains(out, want) || !strings.Contains(out, "✓ fr") {
-			t.Errorf("%v: %q is missing:\n%s", args, want, out)
+// The marks show the config. A flag does not change it.
+func TestListsDoNotMarkTheValuesOfTheFlags(t *testing.T) {
+	for _, flags := range [][]string{{"--language", "fr"}, {"--region", "FR"}} {
+		out := run(t, languagesFixture(), append([]string{"config", "languages"}, flags...)...)
+		if !strings.Contains(out, "✓ de") || strings.Contains(out, "✓ fr") || !strings.Contains(out, "tmdb config set language") {
+			t.Errorf("%v:\n%s", flags, out)
 		}
 	}
-	if out := run(t, regionsFixture(), "config", "regions", "--region", "be"); !strings.Contains(out, "✓ BE") {
-		t.Errorf("BE is not marked:\n%s", out)
+	out := run(t, regionsFixture(), "config", "regions", "--region", "BE")
+	if !strings.Contains(out, "✓ DE") || strings.Contains(out, "✓ BE") || !strings.Contains(out, "tmdb config set region") {
+		t.Errorf("unexpected output:\n%s", out)
 	}
 }
 
