@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -37,6 +38,12 @@ func TestTooManyRequestsAreRepeated(t *testing.T) {
 		"three times":       {3, "0", 4, true, 0},
 		"always":            {99, "0", 4, false, 0},
 		"wait too long":     {1, "11", 1, false, 0},
+		"date":              {1, "date+2s", 2, true, 2 * time.Second},
+		"date in the past":  {1, "date-60s", 2, true, 0},
+		"date too late":     {1, "date+60s", 1, false, 0},
+		"wrong number":      {1, "-5", 2, true, 500 * time.Millisecond},
+		"wrong text":        {1, "soon", 2, true, 500 * time.Millisecond},
+		"huge number":       {1, "9223372036854775807", 1, false, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -44,8 +51,16 @@ func TestTooManyRequestsAreRepeated(t *testing.T) {
 			c := newClientFor(t, func(w http.ResponseWriter, _ *http.Request) {
 				requests++
 				if requests <= tt.failures {
-					if tt.retryAfter != "" {
-						w.Header().Set("Retry-After", tt.retryAfter)
+					value := tt.retryAfter
+					if offset, isDate := strings.CutPrefix(value, "date"); isDate {
+						// the clock of the server is an hour ahead
+						now := time.Now().Add(time.Hour)
+						d, _ := time.ParseDuration(offset)
+						w.Header().Set("Date", now.UTC().Format(http.TimeFormat))
+						value = now.Add(d).UTC().Format(http.TimeFormat)
+					}
+					if value != "" {
+						w.Header().Set("Retry-After", value)
 					}
 					w.WriteHeader(http.StatusTooManyRequests)
 					return
@@ -94,6 +109,43 @@ func TestRequestsAreNotTooFast(t *testing.T) {
 	wg.Wait()
 	if took := time.Since(start); took < 500*time.Millisecond { // 20 breaks of 25 ms
 		t.Errorf("%d requests in %v, that is more than 40 per second", len(times), took)
+	}
+}
+
+// The first response stops all requests that wait for their turn.
+func TestTooManyRequestsHoldsBackTheOthers(t *testing.T) {
+	var mu sync.Mutex
+	var begin time.Time
+	var times []time.Duration // since the first request
+	c := newClientFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if begin.IsZero() {
+			begin = time.Now()
+			w.Header().Set("Retry-After", "2")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		times = append(times, time.Since(begin))
+		w.Write([]byte(`{"genres":[]}`))
+	})
+
+	var wg sync.WaitGroup
+	for range 40 { // without the pause they take a second
+		wg.Go(func() {
+			if _, err := c.GetGenres("en"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if len(times) != 40 {
+		t.Errorf("%d successful requests, want 40", len(times))
+	}
+	for _, at := range times { // some can start before the client knows the response
+		if at > 300*time.Millisecond && at < 1900*time.Millisecond {
+			t.Errorf("a request started after %v, during the pause of 2 s", at)
+		}
 	}
 }
 

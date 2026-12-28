@@ -3,6 +3,7 @@ package parallel_test
 import (
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -63,6 +64,45 @@ func TestAheadWithDifferentDurations(t *testing.T) {
 			got, err := ahead.Next(5 - i)
 			if (err != nil) != (i == 2) || err == nil && got != i {
 				t.Errorf("value %d = %d, %v", i, got, err)
+			}
+		}
+	})
+}
+
+// The loops of the commands stop at a number of matches. For every combination of matches and other
+// movies, the same requests have to be made as one after another, and none may still run at the end.
+func TestAheadLeavesNoRequestsBehind(t *testing.T) {
+	const items = 11 // more than Limit
+	synctest.Test(t, func(t *testing.T) {
+		for limit := 1; limit <= items; limit++ {
+			for pattern := range 1 << items {
+				matches := func(i int) bool { return pattern>>i&1 == 1 }
+
+				sequential := 0
+				for found := 0; sequential < items && found < limit; sequential++ {
+					if matches(sequential) {
+						found++
+					}
+				}
+
+				var started, finished atomic.Int32
+				ahead := parallel.NewAhead(numbers(items), func(i int) (int, error) {
+					started.Add(1)
+					time.Sleep(time.Duration(i%3+1) * time.Second)
+					finished.Add(1)
+					return i, nil
+				})
+				found := 0
+				for i := 0; i < items && found < limit; i++ {
+					if got, _ := ahead.Next(limit - found); matches(got) {
+						found++
+					}
+				}
+				atEnd := finished.Load()
+				synctest.Wait() // a request that is left would be counted now
+				if int(started.Load()) != sequential || int(atEnd) != sequential {
+					t.Fatalf("limit %d, pattern %b: %d requests, %d finished at the end, want %d", limit, pattern, started.Load(), atEnd, sequential)
+				}
 			}
 		}
 	})

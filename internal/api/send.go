@@ -19,23 +19,37 @@ const (
 
 // pacer decides when the next request may start.
 type pacer struct {
+	turn sync.Mutex // held by the one that waits, the others have no start time yet
+
 	mu   sync.Mutex
-	next time.Time
+	next time.Time // no request starts before
 }
 
-// wait blocks until it is the turn of the caller.
+// wait blocks until the caller may start a request. A pause that begins in the meantime counts too.
 func (p *pacer) wait() {
-	p.mu.Lock()
-	start := time.Now()
-	if p.next.After(start) {
-		start = p.next
+	p.turn.Lock()
+	defer p.turn.Unlock()
+	for {
+		rest := p.start()
+		if rest <= 0 {
+			return
+		}
+		time.Sleep(rest)
 	}
-	p.next = start.Add(requestInterval)
-	p.mu.Unlock()
-	time.Sleep(time.Until(start))
 }
 
-// pause lets all requests that have no turn yet wait at least for a time.
+// start reserves the time for a request if it may start now. Otherwise it returns the time to wait.
+func (p *pacer) start() time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	rest := time.Until(p.next)
+	if rest <= 0 {
+		p.next = time.Now().Add(requestInterval)
+	}
+	return rest
+}
+
+// pause holds back all requests that have not started yet.
 func (p *pacer) pause(delay time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -53,9 +67,9 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 			return resp, err
 		}
 
-		delay := retryDelay << retry
-		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
-			delay = time.Duration(seconds) * time.Second
+		delay, ok := retryAfter(resp.Header)
+		if !ok {
+			delay = retryDelay << retry
 		}
 		if delay > maxRetryDelay {
 			return resp, nil
@@ -63,4 +77,22 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 		resp.Body.Close()
 		c.pacer.pause(delay)
 	}
+}
+
+// retryAfter returns how long TMDb wants us to wait, and false if it does not say so. The header
+// contains seconds or a date.
+func retryAfter(header http.Header) (time.Duration, bool) {
+	value := header.Get("Retry-After")
+	if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
+		return time.Duration(min(seconds, 3600)) * time.Second, true
+	}
+	until, err := http.ParseTime(value)
+	if err != nil {
+		return 0, false
+	}
+	now, err := http.ParseTime(header.Get("Date")) // the clock of this computer can be wrong
+	if err != nil {
+		now = time.Now()
+	}
+	return max(0, until.Sub(now)), true
 }

@@ -26,7 +26,8 @@ func NewAhead[T, R any](items []T, get func(T) (R, error)) *Ahead[T, R] {
 //
 // needed is the number of values that the caller will ask for in any case, including this one. If a
 // loop ends after 40 matches and has 38, it needs at least two more. No other requests are started,
-// so there are never more than without Ahead.
+// so there are never more than without Ahead. None is left at the end either: every call takes one
+// away and needed gets smaller by one at most, so not more than needed can be running.
 func (a *Ahead[T, R]) Next(needed int) (R, error) {
 	for len(a.items) > 0 && len(a.started) < max(1, min(needed, Limit)) {
 		item, done := a.items[0], make(chan result[R], 1)

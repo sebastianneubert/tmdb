@@ -85,3 +85,15 @@ func TestVerboseRequestsInParallel(t *testing.T) {
 		t.Errorf("list = %v", got)
 	}
 }
+
+// No movie has enough votes, so only the list of -v needs requests.
+func TestOnlyVerboseRequestsInParallel(t *testing.T) {
+	fake := manyMovies(30)
+	run(t, fake, "search", "x", "-v", "--min-votes", "999999")
+	if calls := fake.calls(); len(calls) != 20 || calls[19] != 20 {
+		t.Errorf("requests for %v, want the 20 listed movies", calls)
+	}
+	if fake.maxRunning < 2 || fake.maxRunning > 8 {
+		t.Errorf("%d requests at the same time, want 2 to 8", fake.maxRunning)
+	}
+}
