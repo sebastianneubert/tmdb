@@ -38,7 +38,7 @@ func TestGenreFlagAcceptsLocalAndEnglishNames(t *testing.T) {
 func TestGenreFlagUnknownNameIsAnError(t *testing.T) {
 	for _, args := range [][]string{{"top"}, {"popular"}, {"search", "x"}, {"actor", "x"}} {
 		msg := runFails(t, genreFixture(), append(args, "--genre", "Westren")...)
-		if !strings.Contains(msg, `unknown genre "Westren"`) || !strings.Contains(msg, "tmdb genres") {
+		if !strings.Contains(msg, `unknown genre "Westren"`) || !strings.Contains(msg, "tmdb config genres") {
 			t.Errorf("%v: unexpected error %q", args, msg)
 		}
 	}
@@ -61,7 +61,7 @@ func TestGenreFlagWhenTheGenreRequestFails(t *testing.T) {
 
 func TestRegionIsCaseInsensitive(t *testing.T) {
 	for method, args := range map[string][]string{
-		"provider list": {"providers"},
+		"provider list": {"config", "providers"},
 	} {
 		fake := genreFixture()
 		run(t, fake, append(args, "--region", "us")...)
@@ -157,12 +157,12 @@ func TestSearchAndShowsUseTheLanguageOfTheRegion(t *testing.T) {
 func TestGenresCommandDefaultsToTheRegionLanguage(t *testing.T) {
 	fake := &fakeClient{genres: []models.Genre{{ID: 1, Name: "Action"}}}
 
-	run(t, fake, "genres")
+	run(t, fake, "config", "genres")
 	if fake.langs["genres"] != "de" {
 		t.Errorf("default language = %q, want de", fake.langs["genres"])
 	}
 
-	run(t, fake, "genres", "--language", "en")
+	run(t, fake, "config", "genres", "--language", "en")
 	if fake.langs["genres"] != "en" {
 		t.Errorf("--language was ignored: %q", fake.langs["genres"])
 	}
@@ -209,7 +209,7 @@ func TestGenresCommandUsesTheRegionOfTheFlag(t *testing.T) {
 		"ja": {"--region", "FR", "--language", "ja"}, // --language wins
 	} {
 		fake := genreFixture()
-		run(t, fake, append([]string{"genres"}, args...)...)
+		run(t, fake, append([]string{"config", "genres"}, args...)...)
 		if got := strings.Join(fake.genreCalls, ","); got != want {
 			t.Errorf("genres %v: requested %q, want %q", args, got, want)
 		}
@@ -225,7 +225,7 @@ func namelessGenres() *fakeClient {
 }
 
 func TestGenresWithoutNamesAreShownInEnglish(t *testing.T) {
-	out := run(t, namelessGenres(), "genres", "--region", "NO")
+	out := run(t, namelessGenres(), "config", "genres", "--region", "NO")
 	for _, want := range []string{"2 genres", "Crime", "Drama", `--genre "Crime"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing:\n%s", want, out)
@@ -291,7 +291,7 @@ func TestMissingDescriptionIsShownInEnglish(t *testing.T) {
 
 // The error comes before the first request: the empty fake would panic or answer.
 func TestInvalidRegionIsAnError(t *testing.T) {
-	commandsWithRegion := [][]string{{"top"}, {"popular"}, {"shows"}, {"search", "x"}, {"actor", "x"}, {"genres"}, {"providers"}}
+	commandsWithRegion := [][]string{{"top"}, {"popular"}, {"shows"}, {"search", "x"}, {"actor", "x"}, {"config", "genres"}, {"config", "providers"}}
 	for _, args := range commandsWithRegion {
 		fake := genreFixture()
 		msg := runFails(t, fake, append(args, "--region", "Germany")...)
@@ -313,7 +313,7 @@ func TestInvalidRegionIsAnError(t *testing.T) {
 		factory := func(string, int) (commands.Client, error) { return genreFixture(), nil }
 		finish := withState(t, cfg, factory)
 		err := commands.RunCommand(args)
-		flagErr := commands.RunCommand([]string{"genres", "--region", "DE"})
+		flagErr := commands.RunCommand([]string{"config", "genres", "--region", "DE"})
 		finish()
 		if err == nil || !strings.Contains(err.Error(), `invalid region "Germany"`) {
 			t.Errorf("%v with REGION=Germany: got %v", args, err)

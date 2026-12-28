@@ -30,11 +30,12 @@ go build -o tmdb cmd/main.go # or make build
 
     ```dotenv
     # tmdb version 0.7.0
-    # use the tmdb providers command to get a list of available providers for your region
+    # list all providers of your region: tmdb config providers
     PROVIDERS="Netflix,Disney Plus,Wow,Rtl+,AmazonPrime"
-    # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions
+    # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions.
+    # List all: tmdb config regions
     REGION=DE
-    # language of titles, descriptions and genre names, if it should not be the one of REGION. List all: tmdb languages
+    # language of titles, descriptions and genre names, if it should not be the one of REGION. List all: tmdb config languages
     # TMDB_LANGUAGE=en
     MIN_RATING=7.5
     MIN_VOTES=1000
@@ -68,15 +69,17 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 # Show top rated movies filtered by release year
 ./tmdb top --year 2020 --genre comedy
 
-# list available genres in your language/region (or in another one: --region FR, --language en)
+# list the genres in your language (or in another one: --region FR, --language en)
 # --genre accepts these names, the English names (comedy, crime, ...) and the genre ID
-./tmdb genres
+./tmdb config genres
 
-# list available streaming providers in your language/region
-./tmdb providers
+# list the values for your config, the ones in use are marked
+./tmdb config providers   # streaming providers in your region
+./tmdb config regions     # regions with streaming providers, and their language
+./tmdb config languages   # languages for TMDB_LANGUAGE and --language
 
-# list the languages for TMDB_LANGUAGE and --language, the one in use is marked
-./tmdb languages
+# complete commands and flags with the tab key, here for zsh (also bash, fish, powershell)
+source <(./tmdb config completion zsh)
 
 # show popular movies
 ./tmdb popular --genre action
@@ -114,7 +117,7 @@ title that is not listed can still be available: use stricter filters, or look f
 
 `REGION` is a country code. It selects the streaming providers and age ratings, and also the language of titles,
 descriptions and genre names: `REGION=AT` means German, `BE` Dutch, `CL` Spanish. Regions whose language has hardly any
-texts on TMDb are shown in English.
+texts on TMDb are shown in English. `tmdb config regions` lists all regions with their language.
 
 `TMDB_LANGUAGE` overrides the language, for example for English titles with German providers:
 
@@ -123,8 +126,8 @@ REGION=DE
 TMDB_LANGUAGE=en
 ```
 
-`tmdb languages` lists all values. Every command uses this language, also with `--region`. Only `tmdb genres` has flags
-for it: `--language` comes first, then `--region`, then `TMDB_LANGUAGE`, then `REGION`.
+`tmdb config languages` lists all values. Every command uses this language, also with `--region`. Only
+`tmdb config genres` has flags for it: `--language` comes first, then `--region`, then `TMDB_LANGUAGE`, then `REGION`.
 
 Titles and descriptions are looked up in this order, for example with German (`de`) and the region `AT`:
 

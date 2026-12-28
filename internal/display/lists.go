@@ -70,17 +70,17 @@ func PrintIDRows(rows []IDRow, columns int) {
 	}
 }
 
-// LanguageRow is a language in a list.
-type LanguageRow struct {
-	Code       string // e.g. "de"
-	Name       string // in English
-	NativeName string // may be empty
-	Marked     bool   // shown with a check mark
+// CodeRow is an entry with a code, e.g. a language or a region.
+type CodeRow struct {
+	Code   string // e.g. "de"
+	Name   string // in English
+	Detail string // last column, may be empty
+	Marked bool   // shown with a check mark
 }
 
-// PrintLanguages prints one line per language. The native name comes last, because the width of
-// some scripts differs between terminals.
-func PrintLanguages(rows []LanguageRow) {
+// PrintCodeRows prints one line per entry. The width of some scripts differs between terminals, so
+// only the last column may contain names that are not in English.
+func PrintCodeRows(rows []CodeRow) {
 	codeWidth, nameWidth := 0, 0
 	for _, r := range rows {
 		codeWidth = max(codeWidth, lipgloss.Width(r.Code))
@@ -92,8 +92,8 @@ func PrintLanguages(rows []LanguageRow) {
 			code = SuccessStyle.Render("✓ " + padRight(r.Code, codeWidth))
 		}
 		line := code + "  " + r.Name
-		if r.NativeName != "" {
-			line = code + "  " + padRight(r.Name, nameWidth) + "  " + MutedStyle.Render(r.NativeName)
+		if r.Detail != "" {
+			line = code + "  " + padRight(r.Name, nameWidth) + "  " + MutedStyle.Render(r.Detail)
 		}
 		Println(" " + line)
 	}

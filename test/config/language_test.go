@@ -47,6 +47,12 @@ func TestCheckRegion(t *testing.T) {
 	}
 }
 
+func TestCheckRegionRefersToTheList(t *testing.T) {
+	if err := config.CheckRegion("Germany"); err == nil || !strings.Contains(err.Error(), "`tmdb config regions`") {
+		t.Errorf("CheckRegion(Germany) = %v, want a hint to the list", err)
+	}
+}
+
 func TestCheckRegionSuggestsGBForUK(t *testing.T) {
 	for _, region := range []string{"UK", "uk"} {
 		if err := config.CheckRegion(region); err == nil || !strings.Contains(err.Error(), "use GB") {
@@ -62,7 +68,7 @@ func TestCheckLanguage(t *testing.T) {
 		}
 	}
 	for language, hint := range map[string]string{
-		"german": "`tmdb languages`", "xx": "`tmdb languages`", "xx-XX": "`tmdb languages`", "-DE": "`tmdb languages`",
+		"german": "`tmdb config languages`", "xx": "`tmdb config languages`", "xx-XX": "`tmdb config languages`", "-DE": "`tmdb config languages`",
 		// the region comes from REGION
 		"de-DE": "use only the language: de", "de_AT": "use only the language: de", "en_US:en": "use only the language: en",
 	} {

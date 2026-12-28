@@ -14,22 +14,22 @@ var (
 	genresRegion   string
 )
 
-var genresCmd = &cobra.Command{
-	Use:   "genres",
-	Short: "List all available movie genres.",
-	Long: `Display a list of all movie genres available on TMDb.
+func newGenresCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "genres",
+		Short: "List all available movie genres.",
+		Long: `Display a list of all movie genres available on TMDb.
 Use genre IDs or names with --genre flag in other commands.
 
 Examples:
-  tmdb genres
-  tmdb genres --region FR
-  tmdb genres --language en`,
-	RunE: runGenres,
-}
-
-func init() {
-	genresCmd.Flags().StringVarP(&genresRegion, "region", "r", config.DefaultRegion, "Show the genre names in the language of this region")
-	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names, overrides --region, see tmdb languages (default: TMDB_LANGUAGE or the language of your region)")
+  tmdb config genres
+  tmdb config genres --region FR
+  tmdb config genres --language en`,
+		RunE: runGenres,
+	}
+	cmd.Flags().StringVarP(&genresRegion, "region", "r", config.DefaultRegion, "Show the genre names in the language of this region")
+	cmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names, overrides --region, see tmdb config languages (default: TMDB_LANGUAGE or the language of your region)")
+	return cmd
 }
 
 func runGenres(cmd *cobra.Command, args []string) error {

@@ -46,7 +46,7 @@ func checkRegion(cmd *cobra.Command) error {
 }
 
 // checkLanguage reports a wrong language before the first request. TMDb would just answer in
-// English. It only checks the setting for commands that use it: `tmdb languages` has to work
+// English. It only checks the setting for commands that use it: `tmdb config languages` has to work
 // with a wrong one, because the error message refers to it. The order is the one of
 // config.GenreLanguage: for genres --language and --region both replace the setting.
 func checkLanguage(cmd *cobra.Command) error {
@@ -75,9 +75,10 @@ func init() {
 	rootCmd.AddCommand(actorCmd)
 	rootCmd.AddCommand(showsCmd)
 	rootCmd.AddCommand(searchCmd)
-	rootCmd.AddCommand(genresCmd)
-	rootCmd.AddCommand(providersCmd)
-	rootCmd.AddCommand(languagesCmd)
+	rootCmd.AddCommand(configCmd)
+	addCompletionToConfig()
+	rootCmd.AddCommand(movedToConfig(newGenresCmd()))
+	rootCmd.AddCommand(movedToConfig(newProvidersCmd()))
 	rootCmd.AddCommand(initCmd)
 }
 
@@ -110,7 +111,7 @@ func initConfig() {
 	}
 
 	cmd, _, err := rootCmd.Find(args)
-	if err != nil || cmd == rootCmd {
+	if err != nil || cmd == rootCmd || cmd == configCmd { // both only show the help
 		quiet = true
 	}
 	for c := cmd; c != nil; c = c.Parent() {

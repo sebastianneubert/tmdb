@@ -46,7 +46,8 @@ type fakeClient struct {
 
 	translationIDs []string // result of GetTranslations
 	languages      []models.Language
-	languagesErr   error // returned by GetLanguages only
+	languagesErr   error           // returned by GetLanguages only
+	regionList     []models.Region // result of GetRegions
 
 	langs map[string]string // language or region the last call of a method used, by method name
 
@@ -184,6 +185,10 @@ func (f *fakeClient) translations() models.TranslationsResponse {
 }
 
 func (f *fakeClient) GetTranslations() ([]string, error) { return f.translationIDs, f.err }
+
+func (f *fakeClient) GetRegions() (*models.RegionListResponse, error) {
+	return &models.RegionListResponse{Results: f.regionList}, f.err
+}
 
 func (f *fakeClient) GetLanguages() ([]models.Language, error) { return f.languages, f.languagesErr }
 
@@ -375,8 +380,8 @@ func TestTopRejectsInvalidYear(t *testing.T) {
 func TestAPIFailuresAreReturnedAsErrors(t *testing.T) {
 	boom := errors.New("API returned status 401")
 	cases := map[string][]string{
-		"genres":         {"genres"},
-		"providers":      {"providers"},
+		"genres":         {"config", "genres"},
+		"providers":      {"config", "providers"},
 		"search":         {"search", "star"},
 		"actor search":   {"actor", "Someone"},
 		"popular actors": {"actor"},
@@ -464,7 +469,7 @@ func TestShows(t *testing.T) {
 
 func TestGenresSortedByName(t *testing.T) {
 	fake := &fakeClient{genres: []models.Genre{{ID: 2, Name: "Western"}, {ID: 1, Name: "Action"}, {ID: 3, Name: "Drama"}}}
-	out := run(t, fake, "genres")
+	out := run(t, fake, "config", "genres")
 	if !strings.Contains(out, "3 genres") {
 		t.Errorf("expected total count:\n%s", out)
 	}
@@ -476,7 +481,7 @@ func TestGenresSortedByName(t *testing.T) {
 func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 	fake := &fakeClient{provList: []models.ProviderInfo{{ID: 8, Name: "Netflix"}, {ID: 9, Name: "Disney Plus"}}}
 
-	out := run(t, fake, "providers")
+	out := run(t, fake, "config", "providers")
 	if !strings.Contains(out, "✓ Netflix") {
 		t.Errorf("configured provider should be marked:\n%s", out)
 	}
@@ -484,7 +489,7 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 		t.Errorf("Netflix exists, no warning expected:\n%s", out)
 	}
 
-	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "providers")
+	out = run(t, &fakeClient{provList: []models.ProviderInfo{{ID: 9, Name: "Disney Plus"}}}, "config", "providers")
 	if !strings.Contains(out, "will never match: netflix") {
 		t.Errorf("expected warning for unknown provider:\n%s", out)
 	}
@@ -493,7 +498,7 @@ func TestProvidersMarksConfiguredAndWarnsAboutUnknown(t *testing.T) {
 func TestMissingAPIKeyIsReported(t *testing.T) {
 	// no key, and the real client factory
 	finish := withState(t, config.Config{Region: "DE"}, nil)
-	err := commands.RunCommand([]string{"genres"})
+	err := commands.RunCommand([]string{"config", "genres"})
 	finish()
 
 	if err == nil || !strings.Contains(err.Error(), "TMDB_API_KEY is required") {

@@ -297,3 +297,13 @@ func TestLanguageEndpoints(t *testing.T) {
 		t.Errorf("languages: %+v %v", names, err)
 	}
 }
+
+func TestRegions(t *testing.T) {
+	_, c := newFake(t, map[string]string{
+		"/watch/providers/regions": `{"results":[{"iso_3166_1":"DE","english_name":"Germany","native_name":"Germany"}]}`,
+	})
+	r, err := c.GetRegions()
+	if want := (models.Region{Code: "DE", Name: "Germany"}); err != nil || len(r.Results) != 1 || r.Results[0] != want {
+		t.Errorf("regions: %+v %v", r, err)
+	}
+}

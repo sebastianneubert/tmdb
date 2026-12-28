@@ -87,5 +87,5 @@ func loadGenres(client Client, language, genreFilter string) ([]models.Genre, ma
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot look up genre %q: %w", genreFilter, err)
 	}
-	return nil, nil, fmt.Errorf("unknown genre %q, run `tmdb genres` to list all genres", genreFilter)
+	return nil, nil, fmt.Errorf("unknown genre %q, run `tmdb config genres` to list all genres", genreFilter)
 }

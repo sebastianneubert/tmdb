@@ -20,6 +20,7 @@ type Client interface {
 	GetActorCredits(actorID int, language string) (*models.ActorCreditsResponse, error)
 	GetTranslations() ([]string, error)
 	GetLanguages() ([]models.Language, error)
+	GetRegions() (*models.RegionListResponse, error)
 	GetPopularActors(language string, page int) (*models.ActorSearchResponse, error)
 }
 

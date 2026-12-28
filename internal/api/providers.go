@@ -32,3 +32,18 @@ func (c *Client) providerList(apiPath, region string) (*models.ProviderListRespo
 
 	return &response, nil
 }
+
+// GetRegions returns all regions TMDb has streaming providers for.
+func (c *Client) GetRegions() (*models.RegionListResponse, error) {
+	req, err := c.createRequest("/watch/providers/regions", url.Values{})
+	if err != nil {
+		return nil, err
+	}
+
+	var response models.RegionListResponse
+	if err := c.doRequest(req, &response); err != nil {
+		return nil, err
+	}
+
+	return &response, nil
+}

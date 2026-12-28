@@ -31,13 +31,13 @@ var commandsWithLanguage = []struct {
 	methods int
 }{
 	{[]string{"top"}, 3}, {[]string{"popular"}, 3}, {[]string{"shows"}, 2}, {[]string{"search", "x"}, 3},
-	{[]string{"actor", "Solo Star"}, 4}, {[]string{"actor"}, 2}, {[]string{"genres"}, 1},
+	{[]string{"actor", "Solo Star"}, 4}, {[]string{"actor"}, 2}, {[]string{"config", "genres"}, 1},
 }
 
 func TestLanguageSettingReachesEveryRequest(t *testing.T) {
 	for _, tt := range commandsWithLanguage {
 		runs := [][]string{tt.args}
-		if tt.args[0] != "genres" { // there --region selects the language
+		if tt.args[0] != "config" { // there --region selects the language
 			runs = append(runs, append(append([]string(nil), tt.args...), "--region", "US"))
 		}
 		for _, args := range runs {
@@ -70,7 +70,7 @@ func TestOrderOfTheGenresLanguage(t *testing.T) {
 		{"", nil, "de"},
 	} {
 		fake := genreFixture()
-		if _, err := runCmdWith(t, withLanguage(tt.setting), fake, append([]string{"genres"}, tt.args...)...); err != nil {
+		if _, err := runCmdWith(t, withLanguage(tt.setting), fake, append([]string{"config", "genres"}, tt.args...)...); err != nil {
 			t.Fatal(err)
 		}
 		if got := fake.langs["genres"]; got != tt.want {
@@ -94,7 +94,7 @@ func TestInvalidLanguageFailsBeforeTheFirstRequest(t *testing.T) {
 	}
 
 	fake := genreFixture()
-	if msg := runFails(t, fake, "genres", "--language", "german"); !strings.Contains(msg, `invalid --language "german"`) {
+	if msg := runFails(t, fake, "config", "genres", "--language", "german"); !strings.Contains(msg, `invalid --language "german"`) {
 		t.Errorf("unexpected error %q", msg)
 	}
 	if len(fake.langs) > 0 {
@@ -125,7 +125,7 @@ func TestGenresOnlyChecksTheSettingsItUses(t *testing.T) {
 		cfg := withLanguage(tt.language)
 		cfg.Region = tt.region
 		fake := genreFixture()
-		_, err := runCmdWith(t, cfg, fake, append([]string{"genres"}, tt.args...)...)
+		_, err := runCmdWith(t, cfg, fake, append([]string{"config", "genres"}, tt.args...)...)
 		if tt.err == "" && err != nil || tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)) {
 			t.Errorf("%+v: got error %v", tt, err)
 		}
@@ -143,7 +143,7 @@ func TestGenresOnlyChecksTheSettingsItUses(t *testing.T) {
 func TestInvalidLanguageDoesNotStopCommandsThatDoNotUseIt(t *testing.T) {
 	fake := fullFixture()
 	fake.translationIDs = []string{"de-DE"}
-	for _, args := range [][]string{{"providers"}, {"languages"}, {"genres", "--language", "de"}} {
+	for _, args := range [][]string{{"config", "providers"}, {"config", "languages"}, {"config", "genres", "--language", "de"}} {
 		if _, err := runCmdWith(t, withLanguage("german"), fake, args...); err != nil {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -197,7 +197,7 @@ func languagesFixture() *fakeClient {
 }
 
 func TestLanguagesListsAndMarksTheLanguageInUse(t *testing.T) {
-	out := run(t, languagesFixture(), "languages")
+	out := run(t, languagesFixture(), "config", "languages")
 	last := -1
 	for _, row := range []string{"   hy  Armenian\n", "   fr  French    français\n", " ✓ de  German    Deutsch\n", "   ky  Kyrgyz\n", "   yy  yy\n"} {
 		i := strings.Index(out, row)
@@ -212,7 +212,7 @@ func TestLanguagesListsAndMarksTheLanguageInUse(t *testing.T) {
 		}
 	}
 
-	out, err := runCmdWith(t, withLanguage("FR"), languagesFixture(), "languages")
+	out, err := runCmdWith(t, withLanguage("FR"), languagesFixture(), "config", "languages")
 	if err != nil || !strings.Contains(out, "✓ fr") || strings.Contains(out, "✓ de") || !strings.Contains(out, "In use: fr, from TMDB_LANGUAGE") {
 		t.Errorf("expected fr to be marked (%v):\n%s", err, out)
 	}
@@ -225,7 +225,7 @@ func TestLanguagesReportsWrongSettings(t *testing.T) {
 		`Your TMDB_LANGUAGE "german" is not a valid language`: withLanguage("german"),
 		`invalid region "Germany"`:                            wrongRegion,
 	} {
-		out, err := runCmdWith(t, cfg, languagesFixture(), "languages")
+		out, err := runCmdWith(t, cfg, languagesFixture(), "config", "languages")
 		if err != nil || !strings.Contains(out, want) || strings.Contains(out, "✓ de") || strings.Contains(out, "In use:") {
 			t.Errorf("expected %q and no mark (%v):\n%s", want, err, out)
 		}
@@ -235,12 +235,12 @@ func TestLanguagesReportsWrongSettings(t *testing.T) {
 func TestLanguagesReportsAPIErrors(t *testing.T) {
 	fake := languagesFixture()
 	fake.err = errors.New("timeout")
-	if msg := runFails(t, fake, "languages"); !strings.Contains(msg, "fetching languages: timeout") {
+	if msg := runFails(t, fake, "config", "languages"); !strings.Contains(msg, "fetching languages: timeout") {
 		t.Errorf("unexpected error %q", msg)
 	}
 	fake = languagesFixture()
 	fake.languagesErr = errors.New("timeout")
-	if msg := runFails(t, fake, "languages"); !strings.Contains(msg, "names of the languages: timeout") {
+	if msg := runFails(t, fake, "config", "languages"); !strings.Contains(msg, "names of the languages: timeout") {
 		t.Errorf("unexpected error %q", msg)
 	}
 }

@@ -16,7 +16,7 @@ var languagesCmd = &cobra.Command{
 	Use:   "languages",
 	Short: "List the languages for titles, descriptions and genre names.",
 	Long: `Display the languages TMDb supports, with the text to use for TMDB_LANGUAGE in your config
-or for tmdb genres --language. The language in use is marked with a check mark.
+or for tmdb config genres --language. The language in use is marked with a check mark.
 
 Without TMDB_LANGUAGE the language of your REGION is used.`,
 	Args: cobra.NoArgs,
@@ -59,7 +59,7 @@ func runLanguages(cmd *cobra.Command, args []string) error {
 	inUse, source, problem := languageInUse(cfg)
 	rows := languageRows(codes, names, inUse)
 	display.PrintListHeader("🌐", "Languages", fmt.Sprintf("%d languages, ✓ = in use", len(rows)))
-	display.PrintLanguages(rows)
+	display.PrintCodeRows(rows)
 	display.Println()
 
 	if problem != "" {
@@ -93,26 +93,26 @@ func languageInUse(cfg config.Config) (language, source, problem string) {
 }
 
 // languageRows adds the names to the language codes and sorts them by English name.
-func languageRows(codes []string, names []models.Language, inUse string) []display.LanguageRow {
+func languageRows(codes []string, names []models.Language, inUse string) []display.CodeRow {
 	byCode := make(map[string]models.Language, len(names))
 	for _, l := range names {
 		byCode[l.Code] = l
 	}
 
-	rows := make([]display.LanguageRow, len(codes))
+	rows := make([]display.CodeRow, len(codes))
 	for i, code := range codes {
 		native := byCode[code].NativeName
 		if strings.Trim(native, "? ") == "" {
 			native = "" // TMDb has "??????" for Kyrgyz
 		}
-		rows[i] = display.LanguageRow{
-			Code:       code,
-			Name:       cmp.Or(byCode[code].EnglishName, code),
-			NativeName: native,
-			Marked:     code == inUse,
+		rows[i] = display.CodeRow{
+			Code:   code,
+			Name:   cmp.Or(byCode[code].EnglishName, code),
+			Detail: native,
+			Marked: code == inUse,
 		}
 	}
-	slices.SortFunc(rows, func(a, b display.LanguageRow) int {
+	slices.SortFunc(rows, func(a, b display.CodeRow) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Code, b.Code))
 	})
 	return rows

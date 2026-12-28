@@ -83,7 +83,7 @@ func CheckLanguage(name, value string) error {
 	if code, _, found := strings.Cut(strings.ReplaceAll(value, "_", "-"), "-"); found && IsLanguage(code) {
 		return fmt.Errorf("invalid %s %q, use only the language: %s", name, value, normalizeLanguage(code))
 	}
-	return fmt.Errorf("invalid %s %q, run `tmdb languages` to list all languages", name, value)
+	return fmt.Errorf("invalid %s %q, run `tmdb config languages` to list all languages", name, value)
 }
 
 func normalizeLanguage(language string) string {

@@ -68,7 +68,7 @@ func TestUnknownProvidersAreReported(t *testing.T) {
 
 		fake := discoverFake()
 		msg := runFails(t, fake, cmd, "--providers", "Foo,Bar")
-		if !strings.Contains(msg, "none of your providers is known in DE: bar, foo") || !strings.Contains(msg, "tmdb providers --region DE") {
+		if !strings.Contains(msg, "none of your providers is known in DE: bar, foo") || !strings.Contains(msg, "tmdb config providers --region DE") {
 			t.Errorf("%s: unexpected error %q", cmd, msg)
 		}
 		if len(fake.queries) != 0 {
