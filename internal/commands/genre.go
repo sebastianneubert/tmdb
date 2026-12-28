@@ -29,7 +29,7 @@ Examples:
 
 func init() {
 	genresCmd.Flags().StringVarP(&genresRegion, "region", "r", config.DefaultRegion, "Show the genre names in the language of this region")
-	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names, overrides --region (default: the language of your region, e.g. de-DE for DE)")
+	genresCmd.Flags().StringVarP(&genresLanguage, "language", "l", "", "Language for genre names, overrides --region, see tmdb languages (default: TMDB_LANGUAGE or the language of your region)")
 }
 
 func runGenres(cmd *cobra.Command, args []string) error {
@@ -42,16 +42,12 @@ func runGenres(cmd *cobra.Command, args []string) error {
 
 	display.Status("Fetching genres…")
 
-	language := genresLanguage
-	if language == "" {
-		region := cfg.Region
-		if cmd.Flags().Changed("region") {
-			region = genresRegion
-		}
-		language = config.LanguageForRegion(region)
+	region := ""
+	if cmd.Flags().Changed("region") {
+		region = genresRegion
 	}
 
-	genres, _, err := fetchGenres(client, language)
+	genres, _, err := fetchGenres(client, cfg.GenreLanguage(genresLanguage, region))
 	if err != nil {
 		return fmt.Errorf("fetching genres: %w", err)
 	}

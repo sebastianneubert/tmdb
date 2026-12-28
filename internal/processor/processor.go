@@ -15,6 +15,7 @@ type FilterConfig struct {
 	MinRating        float64
 	MinVotes         int
 	Region           string
+	Language         string // of the titles, e.g. "de-DE"
 	GenreFilter      string
 	DesiredProviders map[string]bool
 	GenreList        []models.Genre
@@ -99,7 +100,7 @@ func (mp *MovieProcessor) Process(apiCall FetchFunc, processFunc ProcessMovieFun
 
 			// Check streaming availability. This needs a request, so it only runs for movies
 			// that passed the filters above.
-			bundle, err := mp.client.GetMovieBundle(movie.ID, config.LanguageForRegion(mp.config.Region))
+			bundle, err := mp.client.GetMovieBundle(movie.ID, mp.config.Language)
 			if err != nil {
 				if mp.skipped == 0 {
 					mp.skipError = err

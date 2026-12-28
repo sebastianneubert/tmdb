@@ -23,7 +23,10 @@ subscribed streaming services with params and filters that match your criteria.`
 	// problem, so the usage text is only shown for wrong arguments and flags.
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
-		return checkRegion(cmd)
+		if err := checkRegion(cmd); err != nil {
+			return err
+		}
+		return checkLanguage(cmd)
 	},
 }
 
@@ -40,6 +43,19 @@ func checkRegion(cmd *cobra.Command) error {
 	return config.CheckRegion(config.Get().Region)
 }
 
+// checkLanguage reports a wrong language before the first request. TMDb would just answer in
+// English. It only checks the setting for commands that use it: `tmdb languages` has to work
+// with a wrong one, because the error message refers to it.
+func checkLanguage(cmd *cobra.Command) error {
+	if flag := cmd.Flags().Lookup("language"); flag != nil && flag.Value.String() != "" {
+		return config.CheckLanguage("--language", flag.Value.String())
+	}
+	if cmd.Flags().Lookup("region") == nil || cmd.Name() == "providers" {
+		return nil
+	}
+	return config.CheckLanguage(config.LanguageSetting, config.Get().Language)
+}
+
 func init() {
 	cobra.OnInitialize(initConfig)
 	rootCmd.AddCommand(topCmd)
@@ -49,6 +65,7 @@ func init() {
 	rootCmd.AddCommand(searchCmd)
 	rootCmd.AddCommand(genresCmd)
 	rootCmd.AddCommand(providersCmd)
+	rootCmd.AddCommand(languagesCmd)
 	rootCmd.AddCommand(initCmd)
 }
 

@@ -1,6 +1,14 @@
 package config
 
-import "strings"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// LanguageSetting is the name of the optional language setting. It is not just LANGUAGE,
+// because GNU gettext uses that environment variable for values like "en_US:en".
+const LanguageSetting = "TMDB_LANGUAGE"
 
 // regionLanguages maps a watch region to the TMDb language (ISO 639-1 plus ISO 3166-1) in
 // which titles and descriptions are requested for that region. Other regions get
@@ -56,4 +64,82 @@ func LanguageForRegion(region string) string {
 		return lang
 	}
 	return fallbackLanguage
+}
+
+// languages are the identifiers of /configuration/primary_translations. They are part of tmdb, so
+// that a wrong language is reported without a request.
+var languages = strings.Fields(`
+	af-ZA ar-AE ar-BH ar-EG ar-IQ ar-JO ar-LY ar-MA ar-QA ar-SA ar-TD ar-YE be-BY bg-BG bn-BD bn-IN
+	br-FR ca-AD ca-ES ch-GU cs-CZ cy-GB da-DK de-AT de-CH de-DE el-CY el-GR en-AG en-AU en-BB en-BZ
+	en-CA en-CM en-GB en-GG en-GH en-GI en-GY en-IE en-JM en-KE en-LC en-MW en-NZ en-PG en-TC en-US
+	en-ZM en-ZW eo-EO es-AR es-CL es-DO es-EC es-ES es-GQ es-GT es-HN es-MX es-NI es-PA es-PE es-PY
+	es-SV es-UY et-EE eu-ES fa-IR fi-FI fr-BF fr-CA fr-CD fr-CI fr-FR fr-GF fr-GP fr-MC fr-ML fr-MU
+	fr-PF ga-IE gd-GB gl-ES he-IL hi-IN hr-HR hu-HU hy-AM id-ID it-IT it-VA ja-JP ka-GE kk-KZ kn-IN
+	ko-KR ku-TR ky-KG lt-LT lv-LV ml-IN mn-MN mr-IN ms-MY ms-SG nb-NO ne-NP nl-BE nl-NL no-NO oc-FR
+	pa-IN pl-PL pt-AO pt-BR pt-MZ pt-PT ro-MD ro-RO ru-RU si-LK sk-SK sl-SI so-SO sq-AL sq-XK sr-ME
+	sr-RS sv-SE sw-TZ ta-IN te-IN th-TH tl-PH tr-TR uk-UA ur-PK uz-UZ vi-VN zh-CN zh-HK zh-SG zh-TW
+	zu-ZA
+`)
+
+// mainVariants maps the languages that have several variants to their main one.
+// Norwegian has two language codes, most of its texts are stored for no-NO.
+var mainVariants = map[string]string{
+	"ar": "ar-SA", "bn": "bn-BD", "ca": "ca-ES", "de": "de-DE", "el": "el-GR", "en": "en-US",
+	"es": "es-ES", "fr": "fr-FR", "it": "it-IT", "ms": "ms-MY", "nb": "no-NO", "nl": "nl-NL",
+	"pt": "pt-PT", "ro": "ro-RO", "sq": "sq-AL", "sr": "sr-RS", "zh": "zh-CN",
+}
+
+// IsLanguage reports whether tmdb accepts the identifier, e.g. "de-DE".
+func IsLanguage(language string) bool {
+	return slices.Contains(languages, normalizeLanguage(language))
+}
+
+// CheckLanguage returns an error if the value of a setting or flag is not a language of TMDb.
+// An empty value is valid, it means that the setting is not used.
+func CheckLanguage(name, value string) error {
+	if strings.TrimSpace(value) == "" || IsLanguage(value) {
+		return nil
+	}
+	return fmt.Errorf("invalid %s %q, run `tmdb languages` to list all languages", name, value)
+}
+
+// normalizeLanguage returns the identifier the way TMDb writes it: "de-de" -> "de-DE".
+func normalizeLanguage(language string) string {
+	code, country, _ := strings.Cut(strings.TrimSpace(language), "-")
+	if country == "" {
+		return code
+	}
+	return strings.ToLower(code) + "-" + strings.ToUpper(country)
+}
+
+// LanguageFor returns the language of titles, descriptions and genre names for a watch region:
+// the language setting, or the language of the region if there is none.
+func (c Config) LanguageFor(region string) string {
+	if language := normalizeLanguage(c.Language); language != "" {
+		return language
+	}
+	return LanguageForRegion(region)
+}
+
+// GenreLanguage returns the language for the list of genres. The arguments are the values of
+// --language and --region, "" = not used. There --region only selects the language, so it comes
+// before the language setting.
+func (c Config) GenreLanguage(language, region string) string {
+	if language = normalizeLanguage(language); language != "" {
+		return language
+	}
+	if region != "" {
+		return LanguageForRegion(region)
+	}
+	return c.LanguageFor(c.Region)
+}
+
+// DescriptionFallbacks returns the languages for a description that TMDb does not have in the
+// given language: first the main variant of the language (de-AT -> de-DE), then English.
+func DescriptionFallbacks(language string) []string {
+	code, _, _ := strings.Cut(language, "-")
+	if main, ok := mainVariants[code]; ok {
+		return []string{main, fallbackLanguage}
+	}
+	return []string{fallbackLanguage}
 }

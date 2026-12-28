@@ -396,7 +396,7 @@ func TestProcessorRequestsDetailsOncePerMovieAndPassesThemOn(t *testing.T) {
 	}
 	client := &bundleClient{bundles: map[int]*models.MovieBundle{1: bundle(1, "6"), 2: elsewhere, 4: bundle(4, "6")}}
 	mp := processor.NewMovieProcessor(client, processor.FilterConfig{
-		MinRating: 7, MinVotes: 100, Region: "DE",
+		MinRating: 7, MinVotes: 100, Region: "DE", Language: "de-DE",
 		DesiredProviders: map[string]bool{"netflix": true},
 		AgeFilter:        processor.NewAgeFilter("DE", 12, false),
 	})

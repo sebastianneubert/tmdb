@@ -34,6 +34,8 @@ go build -o tmdb cmd/main.go # or make build
     PROVIDERS="Netflix,Disney Plus,Wow,Rtl+,AmazonPrime"
     # country code, for streaming providers and age ratings. It also sets the language of titles and descriptions
     REGION=DE
+    # language of titles, descriptions and genre names, if it should not be the one of REGION. List all: tmdb languages
+    # TMDB_LANGUAGE=en-US
     MIN_RATING=7.5
     MIN_VOTES=1000
     API_TIMEOUT_SECONDS=20
@@ -73,6 +75,9 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 # list available streaming providers in your language/region
 ./tmdb providers
 
+# list the languages for TMDB_LANGUAGE and --language, the one in use is marked
+./tmdb languages
+
 # show popular movies
 ./tmdb popular --genre action
 
@@ -101,13 +106,29 @@ Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed
 `top` and `shows` are sorted by the TMDb rating, `popular` by the popularity on TMDb. Ratings are always those of TMDb,
 its API has no IMDb ratings.
 
-Titles and descriptions are in the language of your region: `REGION=AT` means German, `BE` Dutch, `CL` Spanish. Regions
-whose language has hardly any texts on TMDb are shown in English. The same goes for single descriptions and genre names
-that TMDb does not have in your language.
+`top`, `popular` and `shows` load at most the first 100 titles that match your filters and show up to 40 of them. So a
+title that is not listed can still be available: use stricter filters, or look for it with `tmdb search`. `top` and
+`popular` tell you if they found fewer than 40 movies and stopped before all were checked.
 
-All three load at most the first 100 titles that match your filters and show up to 40 of them. So a title that is not
-listed can still be available: use stricter filters, or look for it with `tmdb search`. `top` and `popular` tell you if
-they found fewer than 40 movies and stopped before all were checked.
+## Language
+
+`REGION` is a country code. It selects the streaming providers and age ratings, and also the language of titles,
+descriptions and genre names: `REGION=AT` means German, `BE` Dutch, `CL` Spanish. Regions whose language has hardly any
+texts on TMDb are shown in English.
+
+`TMDB_LANGUAGE` overrides the language, for example for English titles with German providers:
+
+```dotenv
+REGION=DE
+TMDB_LANGUAGE=en-US
+```
+
+`tmdb languages` lists all values. Every command uses this language, also with `--region`. Only `tmdb genres` has flags
+for it: `--language` comes first, then `--region`, then `TMDB_LANGUAGE`, then `REGION`.
+
+If TMDb has no description in your language, tmdb shows the one of the main variant (`de-DE` for `de-AT`), then the
+English one. Genre names that are missing are shown in English. Titles have no such fallback: for a variant with few
+texts like `de-AT`, TMDb often returns the original title.
 
 ## Why is a movie not shown?
 

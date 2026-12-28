@@ -112,7 +112,7 @@ func TestMovieBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" || b.Translations.EnglishOverview() != "Text" {
+	if b.ID != 7 || b.Title != "Titel" || b.OriginalTitle != "Titre" || b.EnglishTitle() != "Title" || b.Translations.Overview("en-US") != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Netflix" {
@@ -230,7 +230,7 @@ func TestShowBundleNeedsOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" || b.Translations.EnglishOverview() != "Text" {
+	if b.ID != 3 || b.Name != "Serie" || b.OriginalName != "Série" || b.EnglishTitle() != "Series" || b.Translations.Overview("en-US") != "Text" {
 		t.Errorf("titles: %+v", b)
 	}
 	if p := b.WatchProviders.Results["DE"].Flatrate; len(p) != 1 || p[0].ProviderName != "Wow" {
@@ -277,5 +277,21 @@ func TestActorEndpoints(t *testing.T) {
 	}
 	if got := f.lastQuery("page"); got != fmt.Sprint(4) {
 		t.Errorf("page = %q", got)
+	}
+}
+
+func TestLanguageEndpoints(t *testing.T) {
+	_, c := newFake(t, map[string]string{
+		"/configuration/primary_translations": `["de-AT","de-DE"]`,
+		"/configuration/languages":            `[{"iso_639_1":"de","english_name":"German","name":"Deutsch"}]`,
+	})
+
+	ids, err := c.GetTranslations()
+	if err != nil || len(ids) != 2 || ids[1] != "de-DE" {
+		t.Errorf("translations: %v %v", ids, err)
+	}
+	names, err := c.GetLanguages()
+	if want := (models.Language{Code: "de", EnglishName: "German", NativeName: "Deutsch"}); err != nil || len(names) != 1 || names[0] != want {
+		t.Errorf("languages: %+v %v", names, err)
 	}
 }

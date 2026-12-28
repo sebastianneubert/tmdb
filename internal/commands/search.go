@@ -45,6 +45,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, searchGenre := searchFlags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := searchFlags.ResolveAge(cmd, cfg)
+	language := cfg.LanguageFor(finalRegion)
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
@@ -52,7 +53,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	desiredProviders := filters.ParseProviders(finalProviders)
-	genreList, genreMap, err := loadGenres(client, config.LanguageForRegion(finalRegion), searchGenre)
+	genreList, genreMap, err := loadGenres(client, language, searchGenre)
 	if err != nil {
 		return err
 	}
@@ -71,7 +72,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	})
 	display.Status("Searching…")
 
-	searchResp, err := client.SearchMovie(query, config.LanguageForRegion(finalRegion), finalRegion)
+	searchResp, err := client.SearchMovie(query, language, finalRegion)
 	if err != nil {
 		return fmt.Errorf("searching: %w", err)
 	}
@@ -85,6 +86,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	filter := &movieFilter{
 		client:           client,
 		region:           finalRegion,
+		language:         language,
 		minRating:        finalMinRating,
 		minVotes:         finalMinVotes,
 		desiredProviders: desiredProviders,
@@ -109,7 +111,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		resultsFound++
 
 		genreNames := filters.GetGenreNames(m.GenreIDs, genreList)
-		movieDisplay := display.NewMovieDisplay(resultsFound, &m, details, availableProviders, genreNames)
+		movieDisplay := display.NewMovieDisplay(resultsFound, &m, details, language, availableProviders, genreNames)
 		movieDisplay.AgeRating = ageFilter.AgeLabel(m.ID)
 		display.DisplayMovie(movieDisplay)
 	}

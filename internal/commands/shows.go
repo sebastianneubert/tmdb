@@ -52,7 +52,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 	printUnknownProviders(finalRegion, unknown)
 
 	query := models.DiscoverQuery{
-		Language:    config.LanguageForRegion(finalRegion),
+		Language:    cfg.LanguageFor(finalRegion),
 		Region:      finalRegion,
 		ProviderIDs: providerIDs,
 		SortBy:      models.SortByRating,
@@ -114,7 +114,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 			TmdbID:       show.ID,
 			ImdbID:       details.ExternalIDs.ImdbID,
 			TvdbID:       details.ExternalIDs.TvdbID,
-			Overview:     cmp.Or(show.Overview, details.Translations.EnglishOverview()),
+			Overview:     cmp.Or(show.Overview, details.Translations.Overview(config.DescriptionFallbacks(query.Language)...)),
 		})
 	}
 

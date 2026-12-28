@@ -3,13 +3,14 @@ package display
 import (
 	"cmp"
 
+	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
 // NewMovieDisplay assembles the output of a movie from its entry in a list and its details.
-// Titles that are missing in the details are taken from the list entry. The description is in
-// English if TMDb has none in the requested language.
-func NewMovieDisplay(number int, movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) MovieDisplay {
+// Titles that are missing in the details are taken from the list entry. If TMDb has no description
+// in the requested language, config.DescriptionFallbacks decides which one is shown.
+func NewMovieDisplay(number int, movie *models.Movie, details *models.MovieBundle, language string, providers []string, genres []string) MovieDisplay {
 	title := details.Title
 	if title == "" {
 		title = movie.GetTitle()
@@ -30,7 +31,7 @@ func NewMovieDisplay(number int, movie *models.Movie, details *models.MovieBundl
 		Providers:    providers,
 		TmdbID:       movie.ID,
 		ImdbID:       details.ExternalIDs.ImdbID,
-		Overview:     cmp.Or(movie.Overview, details.Translations.EnglishOverview()),
+		Overview:     cmp.Or(movie.Overview, details.Translations.Overview(config.DescriptionFallbacks(language)...)),
 		Character:    movie.Character,
 		Genres:       genres,
 	}

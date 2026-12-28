@@ -21,7 +21,7 @@ func TestNewMovieDisplay(t *testing.T) {
 		}},
 	}
 
-	got := display.NewMovieDisplay(3, movie, details, []string{"Netflix", "WOW"}, []string{"Animation"})
+	got := display.NewMovieDisplay(3, movie, details, "de-DE", []string{"Netflix", "WOW"}, []string{"Animation"})
 	want := display.MovieDisplay{
 		Number: 3, Title: "Chihiros Reise ins Zauberland", EnglishTitle: "Spirited Away", Year: "(2001)",
 		Rating: 8.5, Votes: 25000, Providers: []string{"Netflix", "WOW"}, TmdbID: 129, ImdbID: "tt0245429",
@@ -34,7 +34,7 @@ func TestNewMovieDisplay(t *testing.T) {
 
 func TestNewMovieDisplayFallsBackToTheListEntry(t *testing.T) {
 	movie := &models.Movie{ID: 1, Title: "List Title", OriginalTitle: "List Original"}
-	got := display.NewMovieDisplay(1, movie, &models.MovieBundle{}, nil, nil)
+	got := display.NewMovieDisplay(1, movie, &models.MovieBundle{}, "de-DE", nil, nil)
 	if got.Title != "List Title" || got.EnglishTitle != "List Original" {
 		t.Errorf("titles = %q / %q", got.Title, got.EnglishTitle)
 	}

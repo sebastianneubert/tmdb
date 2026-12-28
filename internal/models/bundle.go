@@ -41,18 +41,28 @@ type TranslationData struct {
 	Overview string `json:"overview"`
 }
 
-// EnglishOverview returns the en-US description, or an empty one if there is none.
-func (r TranslationsResponse) EnglishOverview() string { return r.english().Overview }
+// Overview returns the description in the first of the languages (de-DE) that has one, or an
+// empty one if none has.
+func (r TranslationsResponse) Overview(languages ...string) string {
+	for _, language := range languages {
+		if overview := r.in(language).Overview; overview != "" {
+			return overview
+		}
+	}
+	return ""
+}
 
-// english returns the en-US texts, or empty ones if there is no such translation.
-func (r TranslationsResponse) english() TranslationData {
+// in returns the texts in a language (de-DE), or empty ones if there is no such translation.
+func (r TranslationsResponse) in(language string) TranslationData {
 	for _, t := range r.Translations {
-		if t.ISO6391 == "en" && t.ISO31661 == "US" {
+		if t.ISO6391+"-"+t.ISO31661 == language {
 			return t.Data
 		}
 	}
 	return TranslationData{}
 }
+
+func (r TranslationsResponse) english() TranslationData { return r.in("en-US") }
 
 // EnglishTitle returns the title TMDb shows for en-US. TMDb leaves the title of a translation
 // empty if it is the same as the original title.

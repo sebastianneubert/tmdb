@@ -40,7 +40,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 	cfg := config.Get()
 	region, providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := flags.ResolveAge(cmd, cfg)
-	language := config.LanguageForRegion(region)
+	language := cfg.LanguageFor(region)
 
 	client, err := newClient(cfg.APIKey, timeout)
 	if err != nil {
@@ -76,6 +76,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		MinRating:        minRating,
 		MinVotes:         minVotes,
 		Region:           region,
+		Language:         language,
 		GenreFilter:      genre,
 		DesiredProviders: desiredProviders,
 		GenreList:        genreList,
@@ -131,7 +132,7 @@ func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) 
 		fetch,
 		func(movie *models.Movie, details *models.MovieBundle, providers []string, genres []string) error {
 			resultsFound++
-			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, providers, genres)
+			movieDisplay := display.NewMovieDisplay(resultsFound, movie, details, language, providers, genres)
 			movieDisplay.AgeRating = ageFilter.AgeLabel(movie.ID)
 			display.DisplayMovie(movieDisplay)
 			return nil

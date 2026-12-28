@@ -40,6 +40,12 @@ type fakeClient struct {
 	cast       []models.Movie // result of GetActorCredits
 	creditsFor []int          // actor IDs GetActorCredits was called with
 
+	german string // description of every movie and show in de-DE
+
+	translationIDs []string // result of GetTranslations
+	languages      []models.Language
+	languagesErr   error // returned by GetLanguages only
+
 	langs map[string]string // language or region the last call of a method used, by method name
 
 	bundleCalls []int         // movie and show IDs the details were requested for
@@ -165,8 +171,13 @@ func (f *fakeClient) GetShowBundle(id int, lang string) (*models.ShowBundle, err
 func (f *fakeClient) translations() models.TranslationsResponse {
 	return models.TranslationsResponse{Translations: []models.Translation{
 		{ISO6391: "en", ISO31661: "US", Data: models.TranslationData{Overview: f.english}},
+		{ISO6391: "de", ISO31661: "DE", Data: models.TranslationData{Overview: f.german}},
 	}}
 }
+
+func (f *fakeClient) GetTranslations() ([]string, error) { return f.translationIDs, f.err }
+
+func (f *fakeClient) GetLanguages() ([]models.Language, error) { return f.languages, f.languagesErr }
 
 func (f *fakeClient) detailError(id int) error {
 	if err := f.bundleErrs[id]; err != nil {
@@ -244,7 +255,13 @@ var testConfig = config.Config{
 // to stdout and the error that the CLI would report (and exit with code 1 for).
 func runCmd(t *testing.T, fake *fakeClient, args ...string) (string, error) {
 	t.Helper()
-	finish := withState(t, testConfig, func(string, int) (commands.Client, error) { return fake, nil })
+	return runCmdWith(t, testConfig, fake, args...)
+}
+
+// runCmdWith is runCmd with another config than testConfig.
+func runCmdWith(t *testing.T, cfg config.Config, fake *fakeClient, args ...string) (string, error) {
+	t.Helper()
+	finish := withState(t, cfg, func(string, int) (commands.Client, error) { return fake, nil })
 	err := commands.RunCommand(args)
 	return finish(), err
 }
@@ -476,14 +493,16 @@ func TestMissingAPIKeyIsReported(t *testing.T) {
 	}
 }
 
-func (f *fakeClient) SearchActor(string, string) (*models.ActorSearchResponse, error) {
+func (f *fakeClient) SearchActor(_ string, lang string) (*models.ActorSearchResponse, error) {
+	f.seen("search actor", lang)
 	if f.err != nil {
 		return nil, f.err
 	}
 	return &models.ActorSearchResponse{Results: append([]models.Actor(nil), f.actors...)}, nil
 }
 
-func (f *fakeClient) GetPopularActors(string, int) (*models.ActorSearchResponse, error) {
+func (f *fakeClient) GetPopularActors(lang string, _ int) (*models.ActorSearchResponse, error) {
+	f.seen("popular actors", lang)
 	if f.err != nil {
 		return nil, f.err
 	}

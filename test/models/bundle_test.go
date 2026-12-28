@@ -40,3 +40,20 @@ func TestShowBundleEnglishTitle(t *testing.T) {
 		t.Errorf("EnglishTitle() = %q, want Series", got)
 	}
 }
+
+func TestOverviewUsesTheFirstLanguageThatHasOne(t *testing.T) {
+	r := models.TranslationsResponse{Translations: []models.Translation{
+		{ISO6391: "en", ISO31661: "US", Data: models.TranslationData{Overview: "English"}},
+		{ISO6391: "de", ISO31661: "AT"}, // exists, but has no description
+		{ISO6391: "de", ISO31661: "DE", Data: models.TranslationData{Overview: "Deutsch"}},
+	}}
+	for want, languages := range map[string][]string{
+		"Deutsch": {"de-AT", "de-DE", "en-US"},
+		"English": {"fr-FR", "en-US"},
+		"":        {"fr-FR"},
+	} {
+		if got := r.Overview(languages...); got != want {
+			t.Errorf("Overview(%v) = %q, want %q", languages, got, want)
+		}
+	}
+}

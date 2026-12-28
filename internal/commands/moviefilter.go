@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -44,6 +43,7 @@ type hiddenMovie struct {
 type movieFilter struct {
 	client           Client
 	region           string
+	language         string // of the titles, e.g. "de-DE"
 	minRating        float64
 	minVotes         int
 	desiredProviders map[string]bool
@@ -98,7 +98,7 @@ func (f *movieFilter) allows(movie *models.Movie) (details *models.MovieBundle, 
 func (f *movieFilter) checkDetails(h *hiddenMovie) (*models.MovieBundle, []string) {
 	h.detailsChecked = true
 
-	details, err := f.client.GetMovieBundle(h.movie.ID, config.LanguageForRegion(f.region))
+	details, err := f.client.GetMovieBundle(h.movie.ID, f.language)
 	if err != nil {
 		h.reasons = append(h.reasons, availabilityUnknown)
 		return nil, nil

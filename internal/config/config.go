@@ -22,8 +22,11 @@ const (
 )
 
 type Config struct {
-	APIKey    string  `mapstructure:"TMDB_API_KEY"`
-	Region    string  `mapstructure:"REGION"`
+	APIKey string `mapstructure:"TMDB_API_KEY"`
+	Region string `mapstructure:"REGION"`
+	// Language of titles, descriptions and genre names, "" = the language of the region.
+	// Use LanguageFor or GenreLanguage to get the language of a request.
+	Language  string  `mapstructure:"TMDB_LANGUAGE"`
 	Providers string  `mapstructure:"PROVIDERS"`
 	MinRating float64 `mapstructure:"MIN_RATING"`
 	MinVotes  int     `mapstructure:"MIN_VOTES"`
@@ -60,6 +63,7 @@ func InitWith(opts InitOptions) {
 	viper.AutomaticEnv()
 
 	viper.SetDefault("REGION", DefaultRegion)
+	viper.SetDefault(LanguageSetting, "")
 	viper.SetDefault("PROVIDERS", DefaultProviders)
 	viper.SetDefault("MIN_RATING", DefaultMinRating)
 	viper.SetDefault("MIN_VOTES", DefaultMinVotes)

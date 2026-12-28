@@ -70,6 +70,35 @@ func PrintIDRows(rows []IDRow, columns int) {
 	}
 }
 
+// LanguageRow is a language in a list.
+type LanguageRow struct {
+	ID         string // e.g. "de-DE"
+	Name       string // in English
+	NativeName string // may be empty
+	Marked     bool   // shown with a check mark
+}
+
+// PrintLanguages prints one line per language. The native name comes last, because the width of
+// some scripts differs between terminals.
+func PrintLanguages(rows []LanguageRow) {
+	idWidth, nameWidth := 0, 0
+	for _, r := range rows {
+		idWidth = max(idWidth, lipgloss.Width(r.ID))
+		nameWidth = max(nameWidth, lipgloss.Width(r.Name))
+	}
+	for _, r := range rows {
+		id := "  " + padRight(r.ID, idWidth)
+		if r.Marked {
+			id = SuccessStyle.Render("✓ " + padRight(r.ID, idWidth))
+		}
+		line := id + "  " + r.Name
+		if r.NativeName != "" {
+			line = id + "  " + padRight(r.Name, nameWidth) + "  " + MutedStyle.Render(r.NativeName)
+		}
+		Println(" " + line)
+	}
+}
+
 // PrintWarning prints a message that needs attention but is not an error.
 func PrintWarning(text string) {
 	Println(FailureStyle.Render("! " + text))
