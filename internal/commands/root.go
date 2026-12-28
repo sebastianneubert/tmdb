@@ -2,6 +2,7 @@ package commands
 
 import (
 	"os"
+	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
@@ -30,6 +31,11 @@ subscribed streaming services with params and filters that match your criteria.`
 func init() {
 	cobra.OnInitialize(initConfig)
 	registerGlobalFlags(rootCmd)
+	cobra.AddTemplateFunc("flagUsages", display.FlagUsages)
+	rootCmd.SetUsageTemplate(strings.NewReplacer(
+		".LocalFlags.FlagUsages", "flagUsages .LocalFlags",
+		".InheritedFlags.FlagUsages", "flagUsages .InheritedFlags",
+	).Replace(rootCmd.UsageTemplate()))
 	rootCmd.AddCommand(topCmd)
 	rootCmd.AddCommand(popularCmd)
 	rootCmd.AddCommand(actorCmd)
