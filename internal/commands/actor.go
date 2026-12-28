@@ -262,9 +262,10 @@ func displayActorFilmography(client Client, actor models.Actor, finalRegion stri
 		age:              ageFilter,
 	}
 
+	filter.start(credits.Cast)
 	for i, movie := range credits.Cast {
 		display.Status("Filtering %d/%d…", i+1, len(credits.Cast))
-		details, availableProviders, ok := filter.allows(&movie)
+		details, availableProviders, ok := filter.allows(&movie, config.MaxResultsToDisplay-resultsFound)
 		if !ok {
 			continue
 		}

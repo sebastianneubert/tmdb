@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
+	"github.com/sebastianneubert/tmdb/internal/parallel"
 )
 
 type Client struct {
@@ -20,6 +21,7 @@ type Client struct {
 	httpClient *http.Client
 	timeout    time.Duration
 	cache      *cache // nil = no cache
+	pacer      pacer
 }
 
 // Option customizes a Client.
@@ -41,10 +43,13 @@ func NewClient(apiKey string, timeout int, opts ...Option) (*Client, error) {
 		return nil, fmt.Errorf("TMDB_API_KEY is required")
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = parallel.Limit // without HTTP/2 every request needs a connection
+
 	c := &Client{
 		baseURL:    config.DefaultAPIBaseURL,
 		apiKey:     apiKey,
-		httpClient: &http.Client{Timeout: time.Duration(timeout) * time.Second},
+		httpClient: &http.Client{Timeout: time.Duration(timeout) * time.Second, Transport: transport},
 		timeout:    time.Duration(timeout) * time.Second,
 	}
 	WithBaseURL(config.Get().BaseURL)(c)
@@ -78,7 +83,7 @@ func (c *Client) doRequest(req *http.Request, target interface{}) error {
 		return nil
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
 		// url.Error contains the full URL including the api_key query parameter.
 		var urlErr *url.Error

@@ -203,7 +203,7 @@ func TestCacheLifetime(t *testing.T) {
 
 func TestCacheDoesNotSaveErrors(t *testing.T) {
 	for name, change := range map[string]func(*cacheServer){
-		"status": func(s *cacheServer) { s.status = 429 },
+		"status": func(s *cacheServer) { s.status = 503 },
 		"body":   func(s *cacheServer) { s.body = "<html>" },
 	} {
 		s, dir := newCacheServer(t), t.TempDir()

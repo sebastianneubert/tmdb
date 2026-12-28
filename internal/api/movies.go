@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
@@ -57,24 +56,12 @@ func (c *Client) SearchMovie(query string, language string, region string) (*mod
 	finalResponse.TotalPages = response.TotalPages
 	finalResponse.TotalResults = response.TotalResults
 
-	for page := 2; page <= finalResponse.TotalPages; page++ {
-		if page > 20 {
-			break
-		}
-
-		params.Set("page", strconv.Itoa(page))
-
-		req, err := c.createRequest("/search/movie", params)
-		if err != nil {
-			return nil, err
-		}
-
-		var response models.DiscoverResponse
-		if err := c.doRequest(req, &response); err != nil {
-			return nil, err
-		}
-
-		finalResponse.Results = append(finalResponse.Results, response.Results...)
+	pages, err := otherPages[models.DiscoverResponse](c, "/search/movie", params, min(response.TotalPages, 20))
+	if err != nil {
+		return nil, err
+	}
+	for _, page := range pages {
+		finalResponse.Results = append(finalResponse.Results, page.Results...)
 	}
 
 	return finalResponse, nil

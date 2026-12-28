@@ -178,7 +178,7 @@ func TestOneRequestPerCheckedMovie(t *testing.T) {
 		fake.releases = map[int]string{1: "6", 2: "18"}
 
 		run(t, fake, append(args, "--max-age", "12")...)
-		if want := []int{1, 2, 3}; !reflect.DeepEqual(fake.bundleCalls, want) {
+		if want := []int{1, 2, 3}; !reflect.DeepEqual(fake.calls(), want) {
 			t.Errorf("%v: requests for %v, want %v", args, fake.bundleCalls, want)
 		}
 	}

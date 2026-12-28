@@ -95,6 +95,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		age:              ageFilter,
 	}
 
+	filter.start(searchResp.Results)
 	for i, movie := range searchResp.Results {
 		if resultsFound >= searchMaxResults {
 			break
@@ -102,7 +103,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 		display.Status("Filtering %d/%d…", i+1, len(searchResp.Results))
 		m := movie
-		details, availableProviders, ok := filter.allows(&m)
+		details, availableProviders, ok := filter.allows(&m, searchMaxResults-resultsFound)
 		if !ok {
 			continue
 		}

@@ -3,7 +3,9 @@ package processor_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -352,11 +354,14 @@ func TestMovieProcessorEmptyResults(t *testing.T) {
 // bundleClient returns details per movie ID; movies that are not in the map make the request fail.
 type bundleClient struct {
 	bundles map[int]*models.MovieBundle
-	calls   []string // "ID language" of every request
+	mu      sync.Mutex
+	calls   []string // "ID language" of every request, in any order
 }
 
 func (c *bundleClient) GetMovieBundle(id int, language string) (*models.MovieBundle, error) {
+	c.mu.Lock()
 	c.calls = append(c.calls, fmt.Sprintf("%d %s", id, language))
+	c.mu.Unlock()
 	b, ok := c.bundles[id]
 	if !ok {
 		return nil, errors.New("request failed")
@@ -428,7 +433,7 @@ func TestProcessorRequestsDetailsOncePerMovieAndPassesThemOn(t *testing.T) {
 	if skipped, reason := mp.Skipped(); skipped != 1 || reason == nil {
 		t.Errorf("Skipped() = %d, %v, want the failed request of movie 3", skipped, reason)
 	}
-	if got := strings.Join(client.calls, ", "); got != "1 de, 2 de, 3 de" {
+	if got := strings.Join(slices.Sorted(slices.Values(client.calls)), ", "); got != "1 de, 2 de, 3 de" {
 		t.Errorf("requests = %q", got)
 	}
 }

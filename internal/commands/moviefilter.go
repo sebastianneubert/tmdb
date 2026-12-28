@@ -10,6 +10,7 @@ import (
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
+	"github.com/sebastianneubert/tmdb/internal/parallel"
 	"github.com/sebastianneubert/tmdb/internal/processor"
 )
 
@@ -31,7 +32,7 @@ const (
 )
 
 // hiddenMovie is a movie that was filtered out. Without --verbose only the reasons that were
-// found on the way are known; explain completes them.
+// found on the way are known; printHidden completes them.
 type hiddenMovie struct {
 	movie          models.Movie
 	reasons        []hideReason
@@ -52,7 +53,39 @@ type movieFilter struct {
 	genreMap         map[string]int
 	age              *processor.AgeFilter
 
-	hidden []*hiddenMovie
+	hidden  []*hiddenMovie
+	details *parallel.Ahead[models.Movie, *models.MovieBundle] // see start
+}
+
+// start prepares the requests for the movies, which then have to go through allows in this order.
+func (f *movieFilter) start(movies []models.Movie) {
+	var candidates []models.Movie
+	for _, movie := range movies {
+		if len(f.quickReasons(&movie)) == 0 {
+			candidates = append(candidates, movie)
+		}
+	}
+	f.request(candidates)
+}
+
+func (f *movieFilter) request(movies []models.Movie) {
+	f.details = parallel.NewAhead(movies, func(movie models.Movie) (*models.MovieBundle, error) {
+		return f.client.GetMovieBundle(movie.ID, f.locale.Language)
+	})
+}
+
+// quickReasons applies the filters that need no request.
+func (f *movieFilter) quickReasons(movie *models.Movie) (reasons []hideReason) {
+	if movie.VoteCount < f.minVotes {
+		reasons = append(reasons, tooFewVotes)
+	}
+	if !filters.MeetsMinRating(movie.VoteAverage, f.minRating) {
+		reasons = append(reasons, ratingTooLow)
+	}
+	if !filters.FilterByGenre(movie, f.genre, f.genreMap) {
+		reasons = append(reasons, otherGenre)
+	}
+	return reasons
 }
 
 // checked returns the number of movies that went through the filter, given how many passed.
@@ -69,22 +102,11 @@ func (f *movieFilter) printNotChecked(passed, total int) {
 
 // allows reports whether the movie passes all filters. If so, it also returns the details of the
 // movie and on which of the desired providers it is available. The filters that need an API
-// request only run if all others passed.
-func (f *movieFilter) allows(movie *models.Movie) (details *models.MovieBundle, providers []string, ok bool) {
-	h := &hiddenMovie{movie: *movie}
-
-	if movie.VoteCount < f.minVotes {
-		h.reasons = append(h.reasons, tooFewVotes)
-	}
-	if !filters.MeetsMinRating(movie.VoteAverage, f.minRating) {
-		h.reasons = append(h.reasons, ratingTooLow)
-	}
-	if !filters.FilterByGenre(movie, f.genre, f.genreMap) {
-		h.reasons = append(h.reasons, otherGenre)
-	}
-
+// request only run if all others passed. needed is the number of matches that are still missing.
+func (f *movieFilter) allows(movie *models.Movie, needed int) (details *models.MovieBundle, providers []string, ok bool) {
+	h := &hiddenMovie{movie: *movie, reasons: f.quickReasons(movie)}
 	if len(h.reasons) == 0 {
-		details, providers = f.checkDetails(h)
+		details, providers = f.checkDetails(h, needed)
 	}
 
 	if len(h.reasons) > 0 {
@@ -94,12 +116,12 @@ func (f *movieFilter) allows(movie *models.Movie) (details *models.MovieBundle, 
 	return details, providers, true
 }
 
-// checkDetails requests the details of the movie and applies the filters that need them. It
-// returns the details and the desired providers that have the movie.
-func (f *movieFilter) checkDetails(h *hiddenMovie) (*models.MovieBundle, []string) {
+// checkDetails takes the details of the movie, which is the next one of the requests, and applies
+// the filters that need them. It returns the details and the desired providers that have the movie.
+func (f *movieFilter) checkDetails(h *hiddenMovie, needed int) (*models.MovieBundle, []string) {
 	h.detailsChecked = true
 
-	details, err := f.client.GetMovieBundle(h.movie.ID, f.locale.Language)
+	details, err := f.details.Next(needed)
 	if err != nil {
 		h.reasons = append(h.reasons, availabilityUnknown)
 		return nil, nil
@@ -119,13 +141,6 @@ func (f *movieFilter) checkDetails(h *hiddenMovie) (*models.MovieBundle, []strin
 		}
 	}
 	return details, available
-}
-
-// explain runs the checks that allows skipped, so that all reasons are known.
-func (f *movieFilter) explain(h *hiddenMovie) {
-	if !h.detailsChecked {
-		f.checkDetails(h)
-	}
 }
 
 // printHidden prints how many movies were filtered out by which filter. With verbose it also
@@ -162,10 +177,21 @@ func (f *movieFilter) printHidden(verbose bool) {
 		listed = listed[:maxHiddenMovies]
 	}
 
+	// run the checks that allows skipped, so that all reasons are known
+	var unchecked []models.Movie
+	for _, h := range listed {
+		if !h.detailsChecked {
+			unchecked = append(unchecked, h.movie)
+		}
+	}
+	f.request(unchecked)
+
 	rows := make([]display.HiddenMovie, len(listed))
 	for i, h := range listed {
 		display.Status("Checking filtered out movies %d/%d…", i+1, len(listed))
-		f.explain(h)
+		if !h.detailsChecked {
+			f.checkDetails(h, len(unchecked))
+		}
 		nowhere := len(h.providers.Flatrate)+len(h.providers.Rent)+len(h.providers.Buy) == 0
 		var reasons []string
 		for _, reason := range h.reasons {

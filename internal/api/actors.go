@@ -12,8 +12,6 @@ func (c *Client) SearchActor(name string, language string) (*models.ActorSearchR
 	params.Set("query", name)
 	params.Set("language", language)
 
-	maxPages := 5
-
 	req, err := c.createRequest("/search/person", params)
 	if err != nil {
 		return nil, err
@@ -24,23 +22,12 @@ func (c *Client) SearchActor(name string, language string) (*models.ActorSearchR
 		return nil, err
 	}
 
-	if response.TotalPages < maxPages {
-		maxPages = response.TotalPages
+	pages, err := otherPages[models.ActorSearchResponse](c, "/search/person", params, min(response.TotalPages, 5))
+	if err != nil {
+		return nil, err
 	}
-
-	for page := 2; page <= maxPages; page++ {
-		params.Set("page", fmt.Sprintf("%d", page))
-		req, err := c.createRequest("/search/person", params)
-		if err != nil {
-			return nil, err
-		}
-
-		var pageResponse models.ActorSearchResponse
-		if err := c.doRequest(req, &pageResponse); err != nil {
-			return nil, err
-		}
-
-		response.Results = append(response.Results, pageResponse.Results...)
+	for _, page := range pages {
+		response.Results = append(response.Results, page.Results...)
 	}
 
 	return &response, nil
