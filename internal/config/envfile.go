@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -131,18 +132,31 @@ func CheckCompatible(fileVersion, current string) error {
 	return nil
 }
 
-// ConfigDir returns the folder of the user's tmdb config: $XDG_CONFIG_HOME/tmdb if
-// XDG_CONFIG_HOME is set, otherwise ~/.config/tmdb.
+// ConfigDir returns the folder of the user's tmdb config: ~/.config/tmdb, on Windows %AppData%\tmdb.
+// $XDG_CONFIG_HOME replaces the first part on every system.
 func ConfigDir() (string, error) {
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "tmdb"), nil
-	}
+	return userDir("XDG_CONFIG_HOME", ".config", os.UserConfigDir)
+}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
+// CacheDir returns the folder for saved responses of TMDb: ~/.cache/tmdb, on Windows
+// %LocalAppData%\tmdb. $XDG_CACHE_HOME replaces the first part on every system.
+func CacheDir() (string, error) {
+	return userDir("XDG_CACHE_HOME", ".cache", os.UserCacheDir)
+}
+
+// userDir returns the tmdb folder in a folder of the user. A relative path in the variable is
+// ignored, it would mean another folder in every working directory. macOS uses the same folders as
+// Linux, as usual for command line tools.
+func userDir(variable, inHome string, onWindows func() (string, error)) (string, error) {
+	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "tmdb"), nil
 	}
-	return filepath.Join(home, ".config", "tmdb"), nil
+	if runtime.GOOS == "windows" {
+		dir, err := onWindows()
+		return filepath.Join(dir, "tmdb"), err
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, inHome, "tmdb"), err
 }
 
 // ConfigFilePath returns the path of the user's tmdb config file.

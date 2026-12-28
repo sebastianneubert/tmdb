@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -94,29 +95,43 @@ func TestCheckCompatible(t *testing.T) {
 	}
 }
 
-func TestConfigDir(t *testing.T) {
-	t.Run("uses XDG_CONFIG_HOME", func(t *testing.T) {
-		xdg := t.TempDir()
-		t.Setenv("XDG_CONFIG_HOME", xdg)
+func TestUserFolders(t *testing.T) {
+	home := t.TempDir()
+	for _, tt := range []struct {
+		name     string
+		dir      func() (string, error)
+		variable string
+		want     string
+	}{
+		{"config", config.ConfigDir, "XDG_CONFIG_HOME", map[bool]string{false: ".config", true: "Roaming"}[runtime.GOOS == "windows"]},
+		{"cache", config.CacheDir, "XDG_CACHE_HOME", map[bool]string{false: ".cache", true: "Local"}[runtime.GOOS == "windows"]},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("AppData", filepath.Join(home, "Roaming"))
+			t.Setenv("LocalAppData", filepath.Join(home, "Local"))
 
-		dir, err := config.ConfigDir()
-		if err != nil || dir != filepath.Join(xdg, "tmdb") {
-			t.Errorf("ConfigDir() = (%q, %v), want %q", dir, err, filepath.Join(xdg, "tmdb"))
-		}
-	})
+			for _, unusable := range []string{"", filepath.Join("relative", "path")} {
+				t.Setenv(tt.variable, unusable)
+				if got, err := tt.dir(); err != nil || got != filepath.Join(home, tt.want, "tmdb") {
+					t.Errorf("with %q: %s, %v", unusable, got, err)
+				}
+			}
+			xdg := t.TempDir()
+			t.Setenv(tt.variable, xdg)
+			if got, err := tt.dir(); err != nil || got != filepath.Join(xdg, "tmdb") {
+				t.Errorf("with %s: %s, %v", xdg, got, err)
+			}
 
-	t.Run("falls back to ~/.config/tmdb", func(t *testing.T) {
-		home := t.TempDir()
-		t.Setenv("XDG_CONFIG_HOME", "")
-		t.Setenv("HOME", home)
-		t.Setenv("USERPROFILE", home)
-
-		path, err := config.ConfigFilePath()
-		want := filepath.Join(home, ".config", "tmdb", ".env")
-		if err != nil || path != want {
-			t.Errorf("ConfigFilePath() = (%q, %v), want %q", path, err, want)
-		}
-	})
+			for _, name := range []string{tt.variable, "HOME", "USERPROFILE", "AppData", "LocalAppData"} {
+				t.Setenv(name, "")
+			}
+			if got, err := tt.dir(); err == nil {
+				t.Errorf("without a home folder: %s, want an error", got)
+			}
+		})
+	}
 }
 
 func TestLocate(t *testing.T) {

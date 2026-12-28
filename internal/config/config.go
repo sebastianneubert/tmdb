@@ -65,7 +65,7 @@ type InitOptions struct {
 
 // InitWith loads the config. The config file is searched in this order:
 //  1. .env in the current folder
-//  2. .env in the config folder (~/.config/tmdb, see ConfigDir)
+//  2. .env in the config folder (see ConfigDir)
 //
 // A file is only used if it starts with the "# tmdb version x.y.z" header and is compatible
 // with this tmdb version. Environment variables always override values of the file.

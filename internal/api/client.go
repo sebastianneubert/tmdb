@@ -19,6 +19,7 @@ type Client struct {
 	apiKey     string
 	httpClient *http.Client
 	timeout    time.Duration
+	cache      *cache // nil = no cache
 }
 
 // Option customizes a Client.
@@ -67,7 +68,15 @@ func (c *Client) createRequest(apiPath string, params url.Values) (*http.Request
 }
 
 func (c *Client) doRequest(req *http.Request, target interface{}) error {
-	cfg := config.Get()
+	debug := config.Get().DEBUG
+	address := req.URL.String()
+
+	if body, ok := c.cache.load(address); ok && json.Unmarshal(body, target) == nil {
+		if debug {
+			debugDump("Saved API Response Body", body)
+		}
+		return nil
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -85,8 +94,8 @@ func (c *Client) doRequest(req *http.Request, target interface{}) error {
 		return fmt.Errorf("failed to read response body: %w", err)
 	}
 
-	if cfg.DEBUG {
-		debugDump(bodyBytes)
+	if debug {
+		debugDump("API Response Body", bodyBytes)
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -96,6 +105,7 @@ func (c *Client) doRequest(req *http.Request, target interface{}) error {
 	if err := json.Unmarshal(bodyBytes, target); err != nil {
 		return fmt.Errorf("failed to decode response: %w", err)
 	}
+	c.cache.save(address, bodyBytes, resp.Header)
 
 	return nil
 }
@@ -117,12 +127,12 @@ func statusError(status int, body []byte) error {
 }
 
 // debugDump prints the raw response to stderr so it does not pollute piped stdout.
-func debugDump(body []byte) {
+func debugDump(title string, body []byte) {
 	var raw interface{}
 	if err := json.Unmarshal(body, &raw); err == nil {
 		if pretty, err := json.MarshalIndent(raw, "", "  "); err == nil {
 			body = pretty
 		}
 	}
-	fmt.Fprintf(os.Stderr, "--- API Response Body ---\n%s\n-------------------------\n", body)
+	fmt.Fprintf(os.Stderr, "--- %s ---\n%s\n-------------------------\n", title, body)
 }

@@ -60,6 +60,7 @@ var commandsWithoutConfig = map[string]bool{
 	"__complete":       true,
 	"__completeNoDesc": true,
 	"init":             true,
+	"clear-cache":      true,
 }
 
 // initConfig loads the config before a command runs.
@@ -92,7 +93,7 @@ func initConfig() {
 	config.InitWith(config.InitOptions{
 		Quiet:        quiet || forSettings,
 		AllowSetup:   !quiet && !forSettings,
-		AllowInvalid: forSettings,
+		AllowInvalid: quiet || forSettings, // quiet: the command does not need the config
 	})
 }
 

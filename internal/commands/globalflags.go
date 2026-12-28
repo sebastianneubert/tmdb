@@ -7,10 +7,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The flags that every command has. Commands read them with commandConfig.
+// The flags that every command has. Commands read region and language with commandConfig.
 var (
 	globalRegion   string
 	globalLanguage string
+	globalNoCache  bool
 )
 
 func registerGlobalFlags(root *cobra.Command) {
@@ -18,6 +19,7 @@ func registerGlobalFlags(root *cobra.Command) {
 		"Country code for streaming providers, age ratings and language, see tmdb config regions (default: REGION of your config)")
 	root.PersistentFlags().StringVarP(&globalLanguage, "language", "l", "",
 		"Language of titles, descriptions and genre names, see tmdb config languages (default: TMDB_LANGUAGE or the language of the region)")
+	root.PersistentFlags().BoolVar(&globalNoCache, "no-cache", false, "Ask TMDb again instead of using saved responses")
 }
 
 // commandsWithTexts show titles, descriptions or genre names, so they need a valid language.

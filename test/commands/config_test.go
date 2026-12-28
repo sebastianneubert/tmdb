@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,6 +70,29 @@ func TestOldCommandNamesStillWork(t *testing.T) {
 		newOut := run(t, newFake, append([]string{"config"}, args...)...)
 		if oldOut != newOut || oldFake.langs["genres"] != newFake.langs["genres"] || oldFake.langs["provider list"] != newFake.langs["provider list"] {
 			t.Errorf("%v differs from tmdb config %v:\n%s\n%s", args, args, oldOut, newOut)
+		}
+	}
+}
+
+// A wrong value must not stop the commands that do not use the config, e.g. the one that creates it.
+func TestCommandsWithoutConfigIgnoreAWrongValue(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "tmdb.exe")
+	if out, err := exec.Command("go", "build", "-o", program, "../../cmd/main.go").CombinedOutput(); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	t.Setenv("MIN_RATING", "abc")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	for args, want := range map[string]string{
+		"--help":             "Available Commands",
+		"completion zsh":     "#compdef tmdb",
+		"config init":        "needs an interactive terminal",
+		"config clear-cache": "The cache is empty",
+		"top":                "cannot convert config", // needs it
+	} {
+		out, _ := exec.Command(program, strings.Fields(args)...).CombinedOutput()
+		if !strings.Contains(string(out), want) || (args != "top" && strings.Contains(string(out), "FATAL")) {
+			t.Errorf("%s: %q is missing:\n%.300s", args, want, out)
 		}
 	}
 }

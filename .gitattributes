@@ -1,0 +1,2 @@
+# .env.example is part of the program, so it has to be the same on every system
+* text=auto eol=lf

@@ -14,7 +14,8 @@ var configCmd = &cobra.Command{
 
 The other commands list what TMDb knows, so that you can look up the values for your settings and
 for the flags of the other commands: regions, languages, providers and genres. Your own values are
-marked with a check mark. completion generates the scripts for shell completion.`,
+marked with a check mark. completion generates the scripts for shell completion, clear-cache deletes
+the saved responses of TMDb.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 }
@@ -23,6 +24,7 @@ func init() {
 	configCmd.AddCommand(newInitCmd())
 	configCmd.AddCommand(getCmd)
 	configCmd.AddCommand(setCmd)
+	configCmd.AddCommand(clearCacheCmd)
 	configCmd.AddCommand(regionsCmd)
 	configCmd.AddCommand(languagesCmd)
 	configCmd.AddCommand(newProvidersCmd())

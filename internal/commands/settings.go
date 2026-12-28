@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -56,25 +57,7 @@ Examples:
 }
 
 func init() {
-	setCmd.Flags().BoolP("yes", "y", false, "Save without asking")
-}
-
-// isTerminal tells whether somebody types into a file or reads it. Tests replace it.
-var isTerminal = func(f *os.File) bool { return term.IsTerminal(f.Fd()) }
-
-// questionOutput returns where a question can be seen, or nil if there is nobody to answer it. Only
-// the input decides that: with a redirected output, like in `tmdb config set region BE > log`, the
-// question is shown on the other one. It is an error if both are redirected.
-func questionOutput(in io.Reader) (*os.File, error) {
-	if f, ok := in.(*os.File); !ok || !isTerminal(f) {
-		return nil, nil
-	}
-	for _, out := range []*os.File{os.Stderr, os.Stdout} {
-		if isTerminal(out) {
-			return out, nil
-		}
-	}
-	return nil, errors.New("nothing was saved, because the output is redirected and you would not see the question. Use --yes to save without it")
+	addYesFlag(setCmd, "Save without asking")
 }
 
 func completeSettingNames(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
@@ -223,21 +206,15 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return errors.New("there is no config file that can be changed, create one with `tmdb config init`")
 	}
 
-	// where the change is shown: together with the question, if there is one
-	changes := os.Stdout
-	yes, _ := cmd.Flags().GetBool("yes")
-	question, err := questionOutput(cmd.InOrStdin())
-	if err != nil && !yes {
+	out, ask, err := changeOutput(cmd)
+	if err != nil {
 		return err
-	}
-	ask := question != nil && !yes
-	if ask {
-		changes = question
 	}
 
 	var value string
 	if s.Name == config.APIKeySetting {
-		if value, err = readAPIKey(cmd.InOrStdin(), cmp.Or(question, os.Stderr)); err != nil {
+		visible, _ := questionOutput(cmd.InOrStdin())
+		if value, err = readAPIKey(cmd.InOrStdin(), cmp.Or(visible, os.Stderr)); err != nil {
 			return err
 		}
 	} else {
@@ -251,7 +228,6 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	out := display.Writer(changes)
 	fmt.Fprintln(out, "Config file: "+shortPath(path))
 	if s.InEnvironment() {
 		fmt.Fprintln(out, display.Warning("The environment variable "+s.Key+" is set and overrides the config file"))
@@ -267,13 +243,8 @@ func runSet(cmd *cobra.Command, args []string) error {
 	fmt.Fprintf(out, "%s: %s → %s\n", s.Name, oldText, savedText(s, value))
 
 	if ask {
-		save, err := config.Confirm(bufio.NewReader(cmd.InOrStdin()), out, "Save?", true)
-		if err != nil {
-			return errors.New("nothing was saved, the question was not answered")
-		}
-		if !save {
-			fmt.Fprintln(out, "Nothing changed.")
-			return nil
+		if save, err := confirmChange(cmd, out, "Save?"); err != nil || !save {
+			return err
 		}
 	}
 
@@ -318,10 +289,10 @@ func readAPIKey(in io.Reader, out io.Writer) (string, error) {
 	return key, nil
 }
 
-// shortPath replaces the home folder with ~.
+// shortPath replaces the home folder with ~, but not on Windows, where only some programs know it.
 func shortPath(path string) string {
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil || runtime.GOOS == "windows" {
 		return path
 	}
 	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
