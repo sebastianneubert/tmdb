@@ -2,6 +2,7 @@ package commands
 
 import (
 	"github.com/sebastianneubert/tmdb/internal/api"
+	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/models"
 )
 
@@ -28,7 +29,7 @@ var _ Client = (*api.Client)(nil)
 
 // newClient creates the API client for a command run. It is a variable so tests can inject a fake.
 var newClient = func(apiKey string, timeout int) (Client, error) {
-	c, err := api.NewClient(apiKey, timeout)
+	c, err := api.NewClient(apiKey, timeout, api.WithCache(config.CacheDir(), globalNoCache))
 	if err != nil {
 		return nil, err // do not wrap a nil *api.Client in a non-nil interface
 	}

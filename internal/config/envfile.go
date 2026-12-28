@@ -145,6 +145,19 @@ func ConfigDir() (string, error) {
 	return filepath.Join(home, ".config", "tmdb"), nil
 }
 
+// CacheDir returns the folder for saved responses of TMDb: $XDG_CACHE_HOME/tmdb if XDG_CACHE_HOME
+// is set, otherwise ~/.cache/tmdb. It is empty if there is no home folder.
+func CacheDir() string {
+	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
+		return filepath.Join(xdg, "tmdb")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".cache", "tmdb")
+}
+
 // ConfigFilePath returns the path of the user's tmdb config file.
 func ConfigFilePath() (string, error) {
 	dir, err := ConfigDir()

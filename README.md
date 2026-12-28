@@ -211,9 +211,19 @@ When searching for an actor that returns multiple results (e.g., "Tom" returns m
 
 The index is the number shown in the list. The order can change, because it depends on the current popularity on TMDb.
 
+### Saved responses
+
+tmdb keeps the responses of TMDb in `~/.cache/tmdb` (or `$XDG_CACHE_HOME/tmdb`) for as long as TMDb says that they are
+valid. That is usually a few hours, sometimes only minutes, and never more than a day. A repeated command is much faster
+then. Expired files are deleted automatically, and you can delete the folder at any time. `--no-cache` asks TMDb again:
+
+```bash
+./tmdb top --no-cache
+```
+
 ## Missing Features
 
-- [ ] caching of API responses to reduce load times and API calls
+- [x] caching of API responses to reduce load times and API calls
 - [ ] "fomo" command. List movies leaving streaming services soon.
 - [x] generate .env file with setup command (`tmdb config init`)
 - [x] list possible streaming services
