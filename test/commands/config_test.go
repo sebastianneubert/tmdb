@@ -2,6 +2,7 @@ package commands
 
 import (
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -68,6 +69,24 @@ func TestOldCommandNamesStillWork(t *testing.T) {
 		newOut := run(t, newFake, append([]string{"config"}, args...)...)
 		if oldOut != newOut || oldFake.langs["genres"] != newFake.langs["genres"] || oldFake.langs["provider list"] != newFake.langs["provider list"] {
 			t.Errorf("%v differs from tmdb config %v:\n%s\n%s", args, args, oldOut, newOut)
+		}
+	}
+}
+
+// Only the real program adds --help to the flags.
+func TestHelpShowsSwitchesWithoutValues(t *testing.T) {
+	cmd := exec.Command("go", "run", "../../cmd/main.go", "config", "set", "--help")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"  -h, --help   help for set\n",
+		"  -y, --yes    Save without asking\n",
+		"  -r, --region string     Country code",
+	} {
+		if !strings.Contains(string(out), line) {
+			t.Errorf("%q is missing:\n%s", line, out)
 		}
 	}
 }
