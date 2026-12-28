@@ -10,6 +10,14 @@ func SetClientFactory(f func(apiKey string, timeout int) (Client, error)) (resto
 	return func() { newClient = old }
 }
 
+// SetInteractive lets the commands ask questions, or not, and returns a function that restores the
+// previous behavior. It exists because tests do not run in a terminal.
+func SetInteractive(interactive bool) (restore func()) {
+	old := isInteractive
+	isInteractive = func() bool { return interactive }
+	return func() { isInteractive = old }
+}
+
 // RunCommand runs a single command (e.g. "top", "--min-rating", "8") the way the CLI would
 // and returns the error the CLI would print,
 // but without loading config files: the caller controls config.AppConfig. Flags are reset

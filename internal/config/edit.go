@@ -33,12 +33,28 @@ func SaveSetting(path string, s Setting, value string) error {
 	return replaceFile(path, content)
 }
 
+// SavedValue returns the value of a setting in a config file, and false if the file does not set it.
+// Unlike Setting.Value it ignores the environment.
+func SavedValue(path string, s Setting) (value string, found bool, err error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", false, fmt.Errorf("cannot read the config: %w", err)
+	}
+	settings, err := readSettings(string(content))
+	if err != nil {
+		return "", false, fmt.Errorf("cannot change %s, please edit it by hand: %w", path, err)
+	}
+	value, found = settings[strings.ToLower(s.Key)].(string)
+	return value, found, nil
+}
+
 // editSetting returns the content of a config file with a new value for the key.
 func editSetting(content, key, value string) string {
 	name := regexp.QuoteMeta(key)
 	// the groups are: everything before the value, the value, a comment after it
 	active := regexp.MustCompile(`^(\s*(?i:(?:export\s+)?` + name + `)(?:\s*=\s*|:\s+))("[^"]*"|'[^']*'|[^#]*?)(\s+#.*|\s*)$`)
-	commented := regexp.MustCompile(`^\s*#\s*(?i:` + name + `)=`)
+	// a setting that is commented out, but not a sentence like "# REGION=DE is the default"
+	commented := regexp.MustCompile(`^\s*#\s*((?i:(?:export\s+)?` + name + `)=(?:"[^"]*"|'[^']*'|[^\s#]*)(?:\s+#.*|\s*))$`)
 
 	lines := strings.Split(content, "\n")
 	last, example := -1, -1 // the last line counts if there are several
@@ -53,17 +69,16 @@ func editSetting(content, key, value string) string {
 		}
 	}
 
+	if last < 0 && example >= 0 && value != "" {
+		lines[example] = commented.FindStringSubmatch(lines[example])[1]
+		last = example
+	}
+
 	switch {
 	case value == "":
 	case last >= 0:
 		m := active.FindStringSubmatch(lines[last])
 		lines[last] = m[1] + formatValue(value, strings.HasPrefix(m[2], `"`)) + m[3]
-	case example >= 0:
-		ending := ""
-		if strings.HasSuffix(lines[example], "\r") {
-			ending = "\r"
-		}
-		lines[example] = key + "=" + formatValue(value, false) + ending
 	default:
 		if n := len(lines); lines[n-1] == "" { // keep the line break at the end of the file
 			lines = lines[:n-1]
@@ -98,7 +113,7 @@ func checkEdit(old, content, key, value string) error {
 func readSettings(content string) (map[string]any, error) {
 	v := viper.New()
 	v.SetConfigType("env")
-	if err := v.ReadConfig(strings.NewReader(content)); err != nil {
+	if err := withoutAPIKey(v.ReadConfig(strings.NewReader(content))); err != nil {
 		return nil, err
 	}
 	return v.AllSettings(), nil

@@ -72,7 +72,8 @@ tmdb config set language ""                       # use the language of the regi
 tmdb config set api-key                           # asks for the key
 ```
 
-`config set` checks the value and only changes this setting in the config file in use, comments and all other lines stay
+`config set` shows the file, the old and the new value, and asks before it saves (not with `--yes` or in scripts). It
+checks the value and only changes this setting in the config file in use, comments and all other lines stay
 the same. The settings are `region`, `language`, `providers`, `min-rating`, `min-votes`, `max-age`, `include-unrated`,
 `timeout`, `api-base-url`, `debug` and `api-key`; the names in the file (`MIN_RATING`) work too. The flags `--region` and `--language` never change the file, they only apply to one call.
 

@@ -80,10 +80,11 @@ func initConfig() {
 		}
 	}
 
-	// get and set are the way to find and to correct a wrong value. set reports a missing file itself.
+	// get and set are the way to find and to correct a wrong value. They report problems with the
+	// file themselves.
 	forSettings := cmd == getCmd || cmd == setCmd
 	config.InitWith(config.InitOptions{
-		Quiet:        quiet || cmd == setCmd,
+		Quiet:        quiet || forSettings,
 		AllowSetup:   !quiet && !forSettings,
 		AllowInvalid: forSettings,
 	})

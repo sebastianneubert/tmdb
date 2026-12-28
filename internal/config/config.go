@@ -2,8 +2,10 @@ package config
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/viper"
 )
@@ -43,6 +45,12 @@ type Config struct {
 
 var AppConfig Config
 
+// loadError is the reason why the config file could not be read.
+var loadError error
+
+// LoadError returns why the config file in use could not be read, so that its values are missing.
+func LoadError() error { return loadError }
+
 // InitOptions controls how InitWith treats the config file.
 type InitOptions struct {
 	// Quiet suppresses all notices. Used for commands like completion and help, where
@@ -76,12 +84,14 @@ func InitWith(opts InitOptions) {
 	viper.SetDefault("DEBUG", DefaultDebug)
 	viper.SetDefault("TMDB_API_KEY", "")
 
+	loadError = nil
 	path := resolveConfigFile(opts)
 	if path != "" {
 		viper.SetConfigFile(path)
 		viper.SetConfigType("env")
 
-		if err := viper.ReadInConfig(); err != nil {
+		if err := withoutAPIKey(viper.ReadInConfig()); err != nil {
+			loadError = fmt.Errorf("cannot read %s: %w", path, err)
 			path = ""
 			if !opts.Quiet {
 				fmt.Fprintf(os.Stderr, "ERROR: cannot read config: %v\n", err)
@@ -97,6 +107,14 @@ func InitWith(opts InitOptions) {
 	if AppConfig.DEBUG && path != "" && !opts.Quiet {
 		fmt.Fprintf(os.Stderr, "Using config file: %s\n", path)
 	}
+}
+
+// withoutAPIKey replaces an error that quotes the line with the API key.
+func withoutAPIKey(err error) error {
+	if err != nil && strings.Contains(strings.ToUpper(err.Error()), apiKeyName) {
+		return errors.New("the line with " + apiKeyName + " has a wrong format")
+	}
+	return err
 }
 
 // resolveConfigFile returns the config file to load, or "" if there is none. Problems are

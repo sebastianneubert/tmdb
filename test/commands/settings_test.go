@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -81,6 +82,51 @@ func TestConfigGetWithoutAFile(t *testing.T) {
 	}
 }
 
+// The values of the file are not in use, so get must not look as if everything was fine.
+func TestConfigWithAnUnusableFile(t *testing.T) {
+	const header = "# tmdb version 0.7.0\n"
+	for name, tt := range map[string]struct{ content, reason string }{
+		"broken line": {header + "REGION=AT\nfoo bar\n", "foo bar"},
+		"no header":   {"REGION=AT\n", "has no \"# tmdb version x.y.z\" header"},
+		"too old":     {"# tmdb version 0.0.1\nREGION=AT\n", "it was written by tmdb 0.0.1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, _ = withFile(t, "", "config", "get") // an empty folder, the file is written below
+			home := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "tmdb")
+			path := filepath.Join(home, ".env")
+			if err := errors.Join(os.Mkdir(home, 0o700), os.WriteFile(path, []byte(tt.content), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+
+			out, err := runLoaded(t, "config", "get")
+			if err != nil || !strings.Contains(out, "Your config file is not used") || !strings.Contains(out, tt.reason) || strings.Contains(out, "config init") {
+				t.Errorf("get: %v:\n%s", err, out)
+			}
+			if out, err := runLoaded(t, "config", "get", "region"); out != "DE\n" || err == nil || !strings.Contains(err.Error(), tt.reason) {
+				t.Errorf("get region = %q, %v, want the default and the reason", out, err)
+			}
+			if _, err := runLoaded(t, "config", "set", "region", "BE"); err == nil || !strings.Contains(err.Error(), tt.reason) {
+				t.Errorf("set: %v", err)
+			}
+			if data, _ := os.ReadFile(path); string(data) != tt.content {
+				t.Errorf("the file was changed: %q", data)
+			}
+		})
+	}
+}
+
+func TestABrokenLineDoesNotShowTheAPIKey(t *testing.T) {
+	for _, args := range [][]string{{"get"}, {"get", "region"}, {"set", "region", "BE"}} {
+		out, err, _ := withFile(t, "TMDB_API_KEY "+secretKey+"\n", append([]string{"config"}, args...)...)
+		if err != nil {
+			out += err.Error()
+		}
+		if strings.Contains(out, secretKey) || !strings.Contains(out, "the line with TMDB_API_KEY has a wrong format") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
+
 func TestConfigGetOneValue(t *testing.T) {
 	const content = "TMDB_API_KEY=" + secretKey + "\nREGION=AT\nTIMEOUT=1\n"
 	for name, want := range map[string]string{"region": "AT\n", "REGION": "AT\n", "language": "de\n", "min-rating": "7.5\n", "api-key": "****cdef\n"} {
@@ -98,7 +144,7 @@ func TestConfigGetOneValue(t *testing.T) {
 
 func TestConfigSetIsUsedByTheNextCommand(t *testing.T) {
 	out, err, path := withFile(t, "# my config\nREGION=AT\n", "config", "set", "region", "be")
-	if err != nil || !strings.Contains(out, "✓ Saved region: BE") {
+	if err != nil || !strings.Contains(out, "region: AT → BE\n✓ Saved\n") {
 		t.Fatalf("%v:\n%s", err, out)
 	}
 	if data, _ := os.ReadFile(path); string(data) != "# tmdb version 0.7.0\n# my config\nREGION=BE\n" {
@@ -130,7 +176,7 @@ func TestConfigFindsAndCorrectsAWrongDebugValue(t *testing.T) {
 
 func TestConfigResetsTheBaseURL(t *testing.T) {
 	out, err, path := withFile(t, "API_BASE_URL=http://localhost:1/3\n", "config", "set", "api-base-url", "")
-	if err != nil || !strings.Contains(out, "Saved api-base-url: (default)") {
+	if err != nil || !strings.Contains(out, "api-base-url: http://localhost:1/3 → (default)\n✓ Saved\n") {
 		t.Errorf("%v:\n%s", err, out)
 	}
 	if data, _ := os.ReadFile(path); !strings.HasSuffix(string(data), "\n# API_BASE_URL=http://localhost:1/3\n") {
@@ -185,19 +231,85 @@ func TestConfigSetWarnsAboutTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestConfigSetReadsTheAPIKeyFromAPipe(t *testing.T) {
+// answer replaces the keyboard.
+func answer(t *testing.T, text string) {
+	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.WriteString(secretKey + "\n")
+	w.WriteString(text)
 	w.Close()
-	oldStdin := os.Stdin
+	old := os.Stdin
 	os.Stdin = r
-	defer func() { os.Stdin = oldStdin; r.Close() }()
+	t.Cleanup(func() { os.Stdin = old; r.Close() })
+}
 
-	out, err, path := withFile(t, "TMDB_API_KEY=old\n", "config", "set", "api-key")
-	if err != nil || strings.Contains(out, secretKey) || !strings.Contains(out, "****cdef") {
+func TestConfigSetAsksBeforeItSaves(t *testing.T) {
+	const old, changed = "MIN_VOTES=1000\n", "MIN_VOTES=300\n"
+	for name, tt := range map[string]struct {
+		terminal      bool
+		answer        string
+		args          []string
+		asked, failed bool
+		file, output  string
+	}{
+		"enter":       {true, "\n", nil, true, false, changed, "✓ Saved"},
+		"yes":         {true, "y\n", nil, true, false, changed, "✓ Saved"},
+		"no":          {true, "n\n", nil, true, false, old, "Nothing changed."},
+		"no answer":   {true, "", nil, true, true, old, ""},
+		"flag":        {true, "n\n", []string{"--yes"}, false, false, changed, "✓ Saved"},
+		"no terminal": {false, "n\n", nil, false, false, changed, "✓ Saved"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			answer(t, tt.answer)
+			defer commands.SetInteractive(tt.terminal)()
+			out, err, path := withFile(t, old, append([]string{"config", "set", "min-votes", "300"}, tt.args...)...)
+			if (err != nil) != tt.failed || !strings.Contains(out, tt.output) {
+				t.Errorf("%v:\n%s", err, out)
+			}
+			// the file and both values come first
+			if !regexp.MustCompile(`^Config file: .*\.env\nmin-votes: 1000 → 300\n`).MatchString(out) {
+				t.Errorf("the change is not shown:\n%s", out)
+			}
+			if strings.Contains(out, "Save? [Y/n]") != tt.asked {
+				t.Errorf("asked = %v, want %v:\n%s", !tt.asked, tt.asked, out)
+			}
+			if data, _ := os.ReadFile(path); !strings.HasSuffix(string(data), "\n"+tt.file) {
+				t.Errorf("file = %q, want %q", data, tt.file)
+			}
+		})
+	}
+}
+
+func TestConfigSetDoesNotAskWithoutAChange(t *testing.T) {
+	defer commands.SetInteractive(true)()
+	for want, args := range map[string][]string{
+		"region is already AT":                         {"region", "at"},
+		"language is already (language of the region)": {"language", ""},
+	} {
+		answer(t, "")
+		if out, err, _ := withFile(t, "REGION=AT\n", append([]string{"config", "set"}, args...)...); err != nil || !strings.Contains(out, want) || strings.Contains(out, "?") {
+			t.Errorf("%v: %v:\n%s", args, err, out)
+		}
+	}
+}
+
+// The old value is the one in the file, not the one of the environment.
+func TestConfigSetShowsTheOldValueOfTheFile(t *testing.T) {
+	t.Setenv("MIN_VOTES", "7")
+	if out, _, _ := withFile(t, "MIN_VOTES=1000\n", "config", "set", "min-votes", "7"); !strings.Contains(out, "min-votes: 1000 → 7\n") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+	if out, _, _ := withFile(t, "REGION=AT\n", "config", "set", "max-age", "12"); !strings.Contains(out, "max-age: not set → 12\n") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+func TestConfigSetReadsTheAPIKeyFromAPipe(t *testing.T) {
+	answer(t, secretKey+"\n")
+	out, err, path := withFile(t, "TMDB_API_KEY=fedcba9876543210old1\n", "config", "set", "api-key")
+	if err != nil || strings.Contains(out, secretKey) || !strings.Contains(out, "api-key: ****old1 → ****cdef\n") {
 		t.Errorf("%v:\n%s", err, out)
 	}
 	if data, _ := os.ReadFile(path); !strings.HasSuffix(string(data), "TMDB_API_KEY="+secretKey+"\n") {

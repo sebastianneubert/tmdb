@@ -37,6 +37,9 @@ var setCmd = &cobra.Command{
 	Short: "Change a setting in your config file.",
 	Long: `Check a value and save it in the config file in use. Everything else in the file stays the same.
 
+It shows the file, the old and the new value, and asks before it saves. With --yes, or if tmdb
+does not run in a terminal (scripts), it saves without a question.
+
 The API key is not an argument, because it would end up in the history of your shell: tmdb asks
 for it, or reads it from a pipe. An empty language or api-base-url removes the setting, so that the
 language of your region or the default is used again.
@@ -50,6 +53,13 @@ Examples:
 	ValidArgsFunction: completeSettingNames,
 	RunE:              runSet,
 }
+
+func init() {
+	setCmd.Flags().BoolP("yes", "y", false, "Save without asking")
+}
+
+// isInteractive tells whether questions can be asked. Tests replace it.
+var isInteractive = config.IsInteractive
 
 func completeSettingNames(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 	var names []string
@@ -69,17 +79,24 @@ func runGet(cmd *cobra.Command, args []string) error {
 		}
 		value, _, problem := describeSetting(s)
 		display.Println(value)
-		return problem
+		return errors.Join(fileProblem(config.FindFiles()), problem)
 	}
 
 	files := config.FindFiles()
+	unusable := fileProblem(files)
 	description := "Config file: " + shortPath(files.Path)
-	if files.Path == "" {
+	switch {
+	case unusable != nil:
+		description = "Your config file is not used, see below"
+	case files.Path == "":
 		description = "No config file, create one with `tmdb config init`"
 	}
 
 	var rows []display.SettingRow
 	var problems []error
+	if unusable != nil {
+		problems = append(problems, unusable)
+	}
 	for _, s := range config.Settings() {
 		value, source, problem := describeSetting(s)
 		rows = append(rows, display.SettingRow{Name: s.Name, Value: value, Source: source, Wrong: problem != nil})
@@ -94,10 +111,21 @@ func runGet(cmd *cobra.Command, args []string) error {
 	for _, problem := range problems {
 		display.PrintWarning(problem.Error())
 	}
-	if files.Path != "" && files.SkippedLocal != "" {
+	if files.SkippedLocal != "" {
 		display.PrintHint(files.SkippedLocal)
 	}
 	display.PrintHint("Change one with: tmdb config set region BE")
+	return nil
+}
+
+// fileProblem returns why the existing config file is not used.
+func fileProblem(files config.Located) error {
+	if err := config.LoadError(); err != nil {
+		return err
+	}
+	if files.Path == "" && len(files.Problems) > 0 {
+		return errors.New(strings.Join(files.Problems, ", "))
+	}
 	return nil
 }
 
@@ -167,8 +195,15 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	path := config.ActiveFile()
+	files := config.FindFiles()
+	path := files.Path
 	if path == "" {
+		if err := fileProblem(files); err != nil {
+			return fmt.Errorf("nothing was saved: %w", err)
+		}
+		if files.SkippedLocal != "" {
+			return fmt.Errorf("there is no config file that can be changed, create one with `tmdb config init` (%s)", files.SkippedLocal)
+		}
 		return errors.New("there is no config file that can be changed, create one with `tmdb config init`")
 	}
 
@@ -183,24 +218,56 @@ func runSet(cmd *cobra.Command, args []string) error {
 	if value, err = s.Parse(strings.TrimSpace(value)); err != nil {
 		return err
 	}
-	if err := config.SaveSetting(path, s, value); err != nil {
+	old, found, err := config.SavedValue(path, s)
+	if err != nil {
 		return err
 	}
 
-	switch {
-	case s.Name == config.APIKeySetting:
-		value = maskKey(value)
-	case value == "" && s.Key == config.LanguageSetting:
-		value = "(language of the region)"
-	case value == "":
-		value = "(default)"
-	}
-	display.PrintSuccess(fmt.Sprintf("Saved %s: %s", s.Name, value))
-	display.PrintHint(shortPath(path))
+	display.Println("Config file: " + shortPath(path))
 	if s.InEnvironment() {
 		display.PrintWarning("The environment variable " + s.Key + " is set and overrides the config file")
 	}
+	if old == value && (found || value == "") {
+		display.Println("Nothing to change, " + s.Name + " is already " + savedText(s, value))
+		return nil
+	}
+	oldText := "not set"
+	if found {
+		oldText = savedText(s, old)
+	}
+	display.Println(fmt.Sprintf("%s: %s → %s", s.Name, oldText, savedText(s, value)))
+
+	if yes, _ := cmd.Flags().GetBool("yes"); !yes && isInteractive() {
+		save, err := config.Confirm(bufio.NewReader(cmd.InOrStdin()), cmd.OutOrStdout(), "Save?", true)
+		if err != nil {
+			return errors.New("nothing was saved, the question was not answered")
+		}
+		if !save {
+			display.Println("Nothing changed.")
+			return nil
+		}
+	}
+
+	if err := config.SaveSetting(path, s, value); err != nil {
+		return err
+	}
+	display.PrintSuccess("Saved")
 	return nil
+}
+
+// savedText describes a value of the config file. The API key is masked.
+func savedText(s config.Setting, value string) string {
+	switch {
+	case value == "" && s.Key == config.LanguageSetting:
+		return "(language of the region)"
+	case value == "" && s.Key == config.BaseURLSetting:
+		return "(default)"
+	case value == "":
+		return "(empty)"
+	case s.Name == config.APIKeySetting:
+		return maskKey(value)
+	}
+	return value
 }
 
 // readAPIKey asks for the API key without showing it, or reads it from a pipe.
