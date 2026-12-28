@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -288,10 +289,10 @@ func readAPIKey(in io.Reader, out io.Writer) (string, error) {
 	return key, nil
 }
 
-// shortPath replaces the home folder with ~.
+// shortPath replaces the home folder with ~, but not on Windows, where only some programs know it.
 func shortPath(path string) string {
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil || runtime.GOOS == "windows" {
 		return path
 	}
 	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/sebastianneubert/tmdb/internal/api"
@@ -30,9 +29,9 @@ func init() {
 }
 
 func runClearCache(cmd *cobra.Command, args []string) error {
-	dir := config.CacheDir()
-	if dir == "" {
-		return errors.New("there is no home folder for the cache")
+	dir, err := config.CacheDir()
+	if err != nil {
+		return fmt.Errorf("cannot determine the cache folder: %w", err)
 	}
 	count, size, err := api.CacheSize(dir)
 	if err != nil {

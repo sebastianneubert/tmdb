@@ -16,13 +16,13 @@ func newInitCmd() *cobra.Command {
 		Short: "Create the tmdb config file in your config folder.",
 		Long: `Creates the tmdb config file interactively, based on the dist file .env.example.
 
-The file is stored in ~/.config/tmdb/.env (or $XDG_CONFIG_HOME/tmdb/.env), so tmdb works
-from every folder. A .env in the current folder still takes precedence if it starts with
+The file is stored in ~/.config/tmdb/.env (or $XDG_CONFIG_HOME/tmdb/.env), on Windows in
+%AppData%\tmdb\.env, so tmdb works from every folder. A .env in the current folder still takes precedence if it starts with
 the header "# tmdb version x.y.z".
 
 The configuration is looked up in this order:
   1. .env in the current directory
-  2. .env in the users home/.config folder (~/.config/tmdb), generate it with the command "tmdb config init"
+  2. .env in the config folder of the user (see above), generate it with the command "tmdb config init"
   3. Environment vars and default values
 `,
 		Args: cobra.NoArgs,

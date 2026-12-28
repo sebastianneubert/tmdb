@@ -29,7 +29,11 @@ var _ Client = (*api.Client)(nil)
 
 // newClient creates the API client for a command run. It is a variable so tests can inject a fake.
 var newClient = func(apiKey string, timeout int) (Client, error) {
-	c, err := api.NewClient(apiKey, timeout, api.WithCache(config.CacheDir(), globalNoCache))
+	cacheDir, err := config.CacheDir()
+	if err != nil {
+		cacheDir = "" // works without a cache
+	}
+	c, err := api.NewClient(apiKey, timeout, api.WithCache(cacheDir, globalNoCache))
 	if err != nil {
 		return nil, err // do not wrap a nil *api.Client in a non-nil interface
 	}

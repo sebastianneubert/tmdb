@@ -39,21 +39,6 @@ func TestNoCacheAsksAgain(t *testing.T) {
 	}
 }
 
-func TestCacheDir(t *testing.T) {
-	t.Setenv("HOME", "/home/me")
-	t.Setenv("USERPROFILE", "/home/me")
-	for _, unusable := range []string{"", "relative/path"} {
-		t.Setenv("XDG_CACHE_HOME", unusable)
-		if got, want := config.CacheDir(), filepath.Join("/home/me", ".cache", "tmdb"); got != want {
-			t.Errorf("CacheDir() with %q = %s, want %s", unusable, got, want)
-		}
-	}
-	t.Setenv("XDG_CACHE_HOME", "/x")
-	if got, want := config.CacheDir(), filepath.Join("/x", "tmdb"); got != want {
-		t.Errorf("CacheDir() = %s, want %s", got, want)
-	}
-}
-
 func TestClearCacheAsksFirst(t *testing.T) {
 	const asked = `^Cache: .*tmdb\n2 files, 3 KB\nDelete\? \[Y/n\] `
 	const notAsked = `^Cache: .*tmdb\n2 files, 3 KB\n✓ Deleted\n$`

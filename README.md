@@ -24,7 +24,7 @@ go build -o tmdb cmd/main.go # or make build
 
 1. Get an API key from TMDB: https://www.themoviedb.org/settings/api
 2. Run `tmdb config init`. It asks for your API key and preferences, based on `.env.example`, and stores them in
-   `~/.config/tmdb/.env` (or `$XDG_CONFIG_HOME/tmdb/.env`). From then on `tmdb` works from every folder.
+   `~/.config/tmdb/.env`, on Windows in `%AppData%\tmdb\.env`. From then on `tmdb` works from every folder.
    If there is no config yet, the first `tmdb` command in a terminal offers to do this for you.
 3. Adjust your preferences any time with `tmdb config set`, or by editing that file:
 
@@ -50,8 +50,15 @@ go build -o tmdb cmd/main.go # or make build
 ### Where tmdb looks for its config
 
 1. `.env` in the current folder
-2. `.env` in the config folder (`~/.config/tmdb/.env` or `$XDG_CONFIG_HOME/tmdb/.env`)
+2. `.env` in the config folder, see below
 3. environment variables and defaults (environment variables always override values from a file)
+
+| | Linux and macOS | Windows |
+|---|---|---|
+| Config | `~/.config/tmdb/.env` | `%AppData%\tmdb\.env` |
+| [Saved responses](#saved-responses) | `~/.cache/tmdb` | `%LocalAppData%\tmdb` |
+
+`$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` replace `~/.config` and `~/.cache`, on Windows `%AppData%` and `%LocalAppData%`.
 
 A `.env` file is only used if it starts with the header `# tmdb version x.y.z`. This makes sure that a `.env` of
 another project is never read by accident. `tmdb config init` writes the header for you. The header is also checked
@@ -213,8 +220,8 @@ The index is the number shown in the list. The order can change, because it depe
 
 ### Saved responses
 
-tmdb keeps the responses of TMDb in `~/.cache/tmdb` (or `$XDG_CACHE_HOME/tmdb`) for as long as TMDb says that they are
-valid. That is usually a few hours, sometimes only minutes, and never more than a day. A repeated command is much faster
+tmdb keeps the responses of TMDb in `~/.cache/tmdb`, on Windows in `%LocalAppData%\tmdb`, for as long as TMDb says that
+they are valid. That is usually a few hours, sometimes only minutes, and never more than a day. A repeated command is much faster
 then. Expired files are deleted automatically.
 
 ```bash
