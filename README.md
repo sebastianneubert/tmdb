@@ -126,8 +126,15 @@ REGION=DE
 TMDB_LANGUAGE=en
 ```
 
-`tmdb config languages` lists all values. Every command uses this language, also with `--region`. Only
-`tmdb config genres` has flags for it: `--language` comes first, then `--region`, then `TMDB_LANGUAGE`, then `REGION`.
+`tmdb config languages` lists all values. Every command also has the flags `--region` (`-r`) and `--language` (`-l`):
+
+```bash
+tmdb search matrix --language fr            # French titles, streaming providers of your REGION
+tmdb top --region US --language de          # German titles, streaming providers in the US
+```
+
+`--language` comes before `TMDB_LANGUAGE`, and the language of the region is only used if neither is set. For
+`tmdb config genres` the region only selects the language, so there `--region` also comes before `TMDB_LANGUAGE`.
 
 Titles and descriptions are looked up in this order, for example with German (`de`) and the region `AT`:
 

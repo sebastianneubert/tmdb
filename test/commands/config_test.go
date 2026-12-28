@@ -22,7 +22,7 @@ func TestRegionsListsTheLanguageAndMarksTheRegionInUse(t *testing.T) {
 	if !strings.Contains(out, want) {
 		t.Errorf("rows missing or in the wrong order, want\n%sgot\n%s", want, out)
 	}
-	for _, text := range []string{"4 regions", "In use: DE, from REGION"} {
+	for _, text := range []string{"4 regions", "In use: DE"} {
 		if !strings.Contains(out, text) {
 			t.Errorf("%q is missing:\n%s", text, out)
 		}

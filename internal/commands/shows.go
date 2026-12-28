@@ -25,9 +25,10 @@ func init() {
 }
 
 func runShows(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
-	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, _ := showsFlags.Resolve(cmd, cfg)
+	finalProviders, finalMinRating, finalMinVotes, finalTimeout, _ := showsFlags.Resolve(cmd, cfg)
+	finalRegion := cfg.Region
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {
@@ -51,7 +52,7 @@ func runShows(cmd *cobra.Command, args []string) error {
 	})
 	printUnknownProviders(finalRegion, unknown)
 
-	locale := cfg.LocaleFor(finalRegion)
+	locale := cfg.Locale()
 	query := models.DiscoverQuery{
 		Language:    locale.Language,
 		Region:      finalRegion,

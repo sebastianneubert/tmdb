@@ -2,7 +2,6 @@ package commands
 
 import (
 	"os"
-	"strings"
 
 	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
@@ -24,52 +23,13 @@ subscribed streaming services with params and filters that match your criteria.`
 	// problem, so the usage text is only shown for wrong arguments and flags.
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
-		if err := checkRegion(cmd); err != nil {
-			return err
-		}
-		return checkLanguage(cmd)
+		return checkGlobals(cmd)
 	},
-}
-
-// checkRegion reports a wrong region before the first request. TMDb would just answer in
-// English or find nothing. Commands without --region do not use the region, and --language
-// overrides it, also if it comes from --region.
-func checkRegion(cmd *cobra.Command) error {
-	flag := cmd.Flags().Lookup("region")
-	if flag == nil || languageFlag(cmd) != "" {
-		return nil
-	}
-	if flag.Changed {
-		return config.CheckRegion(flag.Value.String())
-	}
-	return config.CheckRegion(config.Get().Region)
-}
-
-// checkLanguage reports a wrong language before the first request. TMDb would just answer in
-// English. It only checks the setting for commands that use it: `tmdb config languages` has to work
-// with a wrong one, because the error message refers to it. The order is the one of
-// config.GenreLanguage: for genres --language and --region both replace the setting.
-func checkLanguage(cmd *cobra.Command) error {
-	if language := languageFlag(cmd); language != "" {
-		return config.CheckLanguage("--language", language)
-	}
-	region := cmd.Flags().Lookup("region")
-	if region == nil || cmd.Name() == "providers" || cmd.Name() == "genres" && region.Changed {
-		return nil
-	}
-	return config.CheckLanguage(config.LanguageSetting, config.Get().Language)
-}
-
-// languageFlag returns the value of --language, "" if it is not set or the command has none.
-func languageFlag(cmd *cobra.Command) string {
-	if flag := cmd.Flags().Lookup("language"); flag != nil {
-		return strings.TrimSpace(flag.Value.String())
-	}
-	return ""
 }
 
 func init() {
 	cobra.OnInitialize(initConfig)
+	registerGlobalFlags(rootCmd)
 	rootCmd.AddCommand(topCmd)
 	rootCmd.AddCommand(popularCmd)
 	rootCmd.AddCommand(actorCmd)
@@ -148,7 +108,6 @@ func Execute() {
 
 func bindCommandFlags(cmd *cobra.Command) {
 	viper.BindPFlag("PROVIDERS", cmd.Flags().Lookup("providers"))
-	viper.BindPFlag("REGION", cmd.Flags().Lookup("region"))
 	viper.BindPFlag("MIN_RATING", cmd.Flags().Lookup("min-rating"))
 	viper.BindPFlag("MIN_VOTES", cmd.Flags().Lookup("min-votes"))
 	viper.BindPFlag("API_TIMEOUT_SECONDS", cmd.Flags().Lookup("timeout"))

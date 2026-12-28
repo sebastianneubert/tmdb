@@ -91,14 +91,14 @@ func TestLanguagesOfAllRegionsAreValid(t *testing.T) {
 	}
 }
 
-func TestLocaleFor(t *testing.T) {
+func TestLocale(t *testing.T) {
 	for _, tt := range []struct{ setting, region, want string }{
 		{"", "AT", "de-AT"},
 		{" ", "at", "de-AT"},
 		{"en", "AT", "en-AT"},
 		{"DE", "US", "de-US"},
 	} {
-		if got := (config.Config{Language: tt.setting}).LocaleFor(tt.region).String(); got != tt.want {
+		if got := (config.Config{Language: tt.setting, Region: tt.region}).Locale().String(); got != tt.want {
 			t.Errorf("setting %q, region %q: %q, want %q", tt.setting, tt.region, got, tt.want)
 		}
 	}
@@ -108,13 +108,13 @@ func TestLanguageSettingIsRead(t *testing.T) {
 	workDir, _ := isolate(t)
 	writeFile(t, workDir, "# tmdb version 0.7.0\nREGION=AT\nTMDB_LANGUAGE=fr\n")
 	config.InitWith(config.InitOptions{Quiet: true})
-	if got := config.Get().LocaleFor("AT").Language; got != "fr" {
+	if got := config.Get().Locale().Language; got != "fr" {
 		t.Errorf("from the file: %q, want fr", got)
 	}
 
 	t.Setenv("TMDB_LANGUAGE", "it")
 	config.InitWith(config.InitOptions{Quiet: true})
-	if got := config.Get().LocaleFor("AT").Language; got != "it" {
+	if got := config.Get().Locale().Language; got != "it" {
 		t.Errorf("from the environment: %q, want it", got)
 	}
 }
@@ -124,7 +124,7 @@ func TestLanguageVariableOfGettextIsIgnored(t *testing.T) {
 	isolate(t)
 	t.Setenv("LANGUAGE", "en_US:en")
 	config.InitWith(config.InitOptions{Quiet: true})
-	if c := config.Get(); c.Language != "" || c.LocaleFor(c.Region).Language != "de" {
+	if c := config.Get(); c.Language != "" || c.Locale().Language != "de" {
 		t.Errorf("LANGUAGE was used: %+v", c)
 	}
 }

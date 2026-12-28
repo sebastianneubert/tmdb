@@ -20,10 +20,12 @@ func RunCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+	reset := func(f *pflag.Flag) {
 		_ = f.Value.Set(f.DefValue)
 		f.Changed = false
-	})
+	}
+	cmd.Flags().VisitAll(reset)
+	rootCmd.PersistentFlags().VisitAll(reset)
 	if err := cmd.ParseFlags(rest); err != nil {
 		return err
 	}

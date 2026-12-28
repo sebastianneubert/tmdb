@@ -16,7 +16,7 @@ var languagesCmd = &cobra.Command{
 	Use:   "languages",
 	Short: "List the languages for titles, descriptions and genre names.",
 	Long: `Display the languages TMDb supports, with the text to use for TMDB_LANGUAGE in your config
-or for tmdb config genres --language. The language in use is marked with a check mark.
+or for --language. The language in use is marked with a check mark.
 
 Without TMDB_LANGUAGE the language of your REGION is used.`,
 	Args: cobra.NoArgs,
@@ -24,7 +24,7 @@ Without TMDB_LANGUAGE the language of your REGION is used.`,
 }
 
 func runLanguages(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
@@ -65,9 +65,9 @@ func runLanguages(cmd *cobra.Command, args []string) error {
 	if problem != "" {
 		display.PrintWarning(problem)
 	} else {
-		display.PrintHint(fmt.Sprintf("In use: %s, from %s", inUse, source))
+		display.PrintHint(fmt.Sprintf("In use: %s, %s", inUse, source))
 	}
-	display.PrintHint("Change it with " + config.LanguageSetting + " in your config, e.g. " + config.LanguageSetting + "=en")
+	display.PrintHint("Change it with " + config.LanguageSetting + " in your config or --language, e.g. " + config.LanguageSetting + "=en")
 
 	if unsupported := slices.DeleteFunc(codes, config.IsLanguage); len(unsupported) > 0 {
 		display.PrintHint("New on TMDb, needs an update of tmdb: " + strings.Join(unsupported, ", "))
@@ -75,21 +75,24 @@ func runLanguages(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// languageInUse returns the language of the current settings and the setting it comes from, or
+// languageInUse returns the language of the current settings and where it comes from, or
 // the problem if that setting is wrong. The other commands stop with an error in this case.
 func languageInUse(cfg config.Config) (language, source, problem string) {
 	if strings.TrimSpace(cfg.Language) != "" {
 		if !config.IsLanguage(cfg.Language) {
 			return "", "", fmt.Sprintf("Your %s %q is not a valid language", config.LanguageSetting, cfg.Language)
 		}
-		source = config.LanguageSetting
+		source = "from " + config.LanguageSetting
+		if languageFlag() != "" {
+			source = "from --language"
+		}
 	} else {
 		if err := config.CheckRegion(cfg.Region); err != nil {
 			return "", "", err.Error()
 		}
-		source = "REGION=" + normalizeRegion(cfg.Region)
+		source = "the language of the region " + cfg.Region
 	}
-	return cfg.LocaleFor(cfg.Region).Language, source, ""
+	return cfg.Locale().Language, source, ""
 }
 
 // languageRows adds the names to the language codes and sorts them by English name.

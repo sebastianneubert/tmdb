@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/processor"
@@ -40,12 +39,13 @@ func init() {
 }
 
 func runSearch(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 	query := strings.Join(args, " ")
 
-	finalRegion, finalProviders, finalMinRating, finalMinVotes, finalTimeout, searchGenre := searchFlags.Resolve(cmd, cfg)
+	finalProviders, finalMinRating, finalMinVotes, finalTimeout, searchGenre := searchFlags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := searchFlags.ResolveAge(cmd, cfg)
-	locale := cfg.LocaleFor(finalRegion)
+	finalRegion := cfg.Region
+	locale := cfg.Locale()
 
 	client, err := newClient(cfg.APIKey, finalTimeout)
 	if err != nil {

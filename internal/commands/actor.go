@@ -15,7 +15,6 @@ import (
 
 var (
 	actorProviders      string
-	actorRegion         string
 	actorMinRating      float64
 	actorMinVotes       int
 	actorTimeout        int
@@ -48,7 +47,6 @@ Examples:
 
 func init() {
 	actorCmd.Flags().StringVarP(&actorProviders, "providers", "p", config.DefaultProviders, "Comma-separated providers")
-	actorCmd.Flags().StringVarP(&actorRegion, "region", "r", config.DefaultRegion, "Watch region")
 	actorCmd.Flags().Float64Var(&actorMinRating, "min-rating", config.DefaultMinRating, "Minimum rating (inclusive, compared with one decimal)")
 	actorCmd.Flags().IntVar(&actorMinVotes, "min-votes", config.DefaultMinVotes, "Minimum votes")
 	actorCmd.Flags().IntVarP(&actorTimeout, "timeout", "T", config.DefaultTimeout, "Timeout in seconds")
@@ -59,7 +57,7 @@ func init() {
 }
 
 func runActor(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 	var actorName string
 	var actorIndex int = -1
 
@@ -78,12 +76,7 @@ func runActor(cmd *cobra.Command, args []string) error {
 		actorIndex--
 	}
 
-	finalRegion := cfg.Region
-	if cmd.Flags().Changed("region") {
-		finalRegion = actorRegion
-	}
-	finalRegion = normalizeRegion(finalRegion)
-	locale := cfg.LocaleFor(finalRegion)
+	finalRegion, locale := cfg.Region, cfg.Locale()
 
 	finalProviders := cfg.Providers
 	if cmd.Flags().Changed("providers") {

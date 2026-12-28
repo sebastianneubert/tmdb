@@ -90,25 +90,12 @@ func normalizeLanguage(language string) string {
 	return strings.ToLower(strings.TrimSpace(language))
 }
 
-// LocaleFor returns the locale of titles, descriptions and genre names for a watch region. The
-// language is the language setting, or the language of the region if there is none.
-func (c Config) LocaleFor(region string) models.Locale {
+// Locale returns the locale of titles, descriptions and genre names. The language is the language
+// setting, or the language of the region if there is none.
+func (c Config) Locale() models.Locale {
 	language := normalizeLanguage(c.Language)
 	if language == "" {
-		language = LanguageForRegion(region)
+		language = LanguageForRegion(c.Region)
 	}
-	return models.Locale{Language: language, Region: strings.ToUpper(strings.TrimSpace(region))}
-}
-
-// GenreLanguage returns the language for the list of genres. The arguments are the values of
-// --language and --region, "" = not used. There --region only selects the language, so it comes
-// before the language setting.
-func (c Config) GenreLanguage(language, region string) string {
-	if language = normalizeLanguage(language); language != "" {
-		return language
-	}
-	if region != "" {
-		return LanguageForRegion(region)
-	}
-	return c.LocaleFor(c.Region).Language
+	return models.Locale{Language: language, Region: strings.ToUpper(strings.TrimSpace(c.Region))}
 }

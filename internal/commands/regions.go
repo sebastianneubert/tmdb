@@ -25,7 +25,7 @@ TMDB_LANGUAGE in your config to use another one, see tmdb config languages.`,
 }
 
 func runRegions(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
@@ -49,7 +49,7 @@ func runRegions(cmd *cobra.Command, args []string) error {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Code, b.Code))
 	})
 
-	inUse := normalizeRegion(cfg.Region)
+	inUse := cfg.Region
 	known := false
 	rows := make([]display.CodeRow, len(regions))
 	for i, r := range regions {
@@ -62,14 +62,14 @@ func runRegions(cmd *cobra.Command, args []string) error {
 
 	switch {
 	case known:
-		display.PrintHint("In use: " + inUse + ", from REGION")
+		display.PrintHint("In use: " + inUse)
 	case config.CheckRegion(cfg.Region) != nil:
 		display.PrintWarning(fmt.Sprintf("Your REGION %q is not a country code", cfg.Region))
 	default:
 		display.PrintWarning("TMDb has no streaming providers for your REGION " + inUse)
 	}
 	display.PrintHint("Change it with REGION in your config, or use --region")
-	if language := strings.TrimSpace(cfg.Language); language != "" {
+	if language := strings.TrimSpace(config.Get().Language); language != "" {
 		display.PrintHint("Your " + config.LanguageSetting + "=" + language + " replaces the language of the region")
 	}
 	return nil

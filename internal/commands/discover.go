@@ -37,10 +37,10 @@ type movieList struct {
 // runMovieList runs the commands top and popular. TMDb applies all filters, the age limit only
 // roughly: it accepts a movie if any of its age ratings is low enough, tmdb uses the strictest.
 func runMovieList(cmd *cobra.Command, flags *MovieCommandFlags, list movieList) error {
-	cfg := config.Get()
-	region, providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
+	cfg := commandConfig(cmd)
+	providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
 	maxAge, includeUnrated := flags.ResolveAge(cmd, cfg)
-	locale := cfg.LocaleFor(region)
+	region, locale := cfg.Region, cfg.Locale()
 
 	client, err := newClient(cfg.APIKey, timeout)
 	if err != nil {

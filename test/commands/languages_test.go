@@ -58,6 +58,66 @@ func TestLanguageSettingReachesEveryRequest(t *testing.T) {
 	}
 }
 
+func TestLanguageFlagReachesEveryRequest(t *testing.T) {
+	for _, tt := range commandsWithLanguage {
+		for _, flags := range [][]string{{"--language", "FR"}, {"-l", "fr", "-r", "US"}} {
+			fake := fullFixture()
+			// it comes before the setting, also before a wrong one
+			if _, err := runCmdWith(t, withLanguage("german"), fake, append(append([]string(nil), tt.args...), flags...)...); err != nil {
+				t.Fatalf("%v %v: %v", tt.args, flags, err)
+			}
+			if region, used := fake.langs["provider list"]; used && (region == "US") != (len(flags) > 2) {
+				t.Errorf("%v %v: providers of %s", tt.args, flags, region)
+			}
+			delete(fake.langs, "provider list")
+			if len(fake.langs) != tt.methods {
+				t.Errorf("%v: requests %v, want %d", tt.args, fake.langs, tt.methods)
+			}
+			for method, language := range fake.langs {
+				if language != "fr" {
+					t.Errorf("%v %v: %s requested in %q, want fr", tt.args, flags, method, language)
+				}
+			}
+		}
+	}
+}
+
+// Only genres does not need the region if there is a language.
+func TestWrongFlagsAreErrorsForEveryCommand(t *testing.T) {
+	all := [][]string{{"config", "providers"}, {"config", "languages"}, {"config", "regions"}}
+	for _, tt := range commandsWithLanguage {
+		all = append(all, tt.args)
+	}
+	for _, args := range all {
+		fake := fullFixture()
+		if msg := runFails(t, fake, append(append([]string(nil), args...), "--language", "german")...); !strings.Contains(msg, `invalid --language "german"`) {
+			t.Errorf("%v: unexpected error %q", args, msg)
+		}
+		if args[len(args)-1] != "genres" {
+			if msg := runFails(t, fake, append(append([]string(nil), args...), "--language", "en", "--region", "Germany")...); !strings.Contains(msg, `invalid region "Germany"`) {
+				t.Errorf("%v: unexpected error %q", args, msg)
+			}
+		}
+		if len(fake.langs) > 0 {
+			t.Errorf("%v: requests were sent: %v", args, fake.langs)
+		}
+	}
+}
+
+func TestListsMarkTheValuesOfTheFlags(t *testing.T) {
+	for want, args := range map[string][]string{
+		"In use: fr, from --language":               {"config", "languages", "--language", "fr"},
+		"In use: fr, the language of the region FR": {"config", "languages", "--region", "FR"},
+	} {
+		if out := run(t, languagesFixture(), args...); !strings.Contains(out, want) || !strings.Contains(out, "✓ fr") {
+			t.Errorf("%v: %q is missing:\n%s", args, want, out)
+		}
+	}
+	if out := run(t, regionsFixture(), "config", "regions", "--region", "be"); !strings.Contains(out, "✓ BE") {
+		t.Errorf("BE is not marked:\n%s", out)
+	}
+}
+
 func TestOrderOfTheGenresLanguage(t *testing.T) {
 	for _, tt := range []struct {
 		setting string
@@ -206,7 +266,7 @@ func TestLanguagesListsAndMarksTheLanguageInUse(t *testing.T) {
 		}
 		last = i
 	}
-	for _, want := range []string{"5 languages", "In use: de, from REGION=DE", "needs an update of tmdb: yy"} {
+	for _, want := range []string{"5 languages", "In use: de, the language of the region DE", "needs an update of tmdb: yy"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing:\n%s", want, out)
 		}

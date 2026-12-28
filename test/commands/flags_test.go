@@ -14,7 +14,6 @@ func TestMovieCommandFlagsRegisterAndResolve(t *testing.T) {
 	flags.Register(cmd, true)
 
 	// Simulate setting flags
-	cmd.Flags().Set("region", "US")
 	cmd.Flags().Set("providers", "Netflix")
 	cmd.Flags().Set("min-rating", "7.5")
 	cmd.Flags().Set("min-votes", "100")
@@ -22,11 +21,8 @@ func TestMovieCommandFlagsRegisterAndResolve(t *testing.T) {
 	cmd.Flags().Set("genre", "Action")
 
 	cfg := config.Config{APIKey: "", Region: "DE"}
-	region, providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
+	providers, minRating, minVotes, timeout, genre := flags.Resolve(cmd, cfg)
 
-	if region != "US" {
-		t.Errorf("Expected region US, got %s", region)
-	}
 	if providers != "Netflix" {
 		t.Errorf("Expected providers Netflix, got %s", providers)
 	}

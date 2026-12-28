@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sebastianneubert/tmdb/internal/config"
 	"github.com/sebastianneubert/tmdb/internal/display"
 	"github.com/sebastianneubert/tmdb/internal/filters"
 	"github.com/sebastianneubert/tmdb/internal/models"
@@ -14,7 +13,6 @@ import (
 )
 
 var (
-	providersRegion string
 	providersSearch string
 )
 
@@ -32,19 +30,14 @@ Examples:
   tmdb config providers --search disney`,
 		RunE: runProviders,
 	}
-	cmd.Flags().StringVarP(&providersRegion, "region", "r", config.DefaultRegion, "Watch region")
 	cmd.Flags().StringVarP(&providersSearch, "search", "s", "", "Only show providers whose name contains this text")
 	return cmd
 }
 
 func runProviders(cmd *cobra.Command, args []string) error {
-	cfg := config.Get()
+	cfg := commandConfig(cmd)
 
 	region := cfg.Region
-	if cmd.Flags().Changed("region") {
-		region = providersRegion
-	}
-	region = normalizeRegion(region)
 
 	client, err := newClient(cfg.APIKey, cfg.Timeout)
 	if err != nil {
