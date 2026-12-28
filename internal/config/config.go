@@ -51,6 +51,8 @@ type InitOptions struct {
 	// AllowSetup lets InitWith offer to create the config file interactively if there is none.
 	// It only asks if tmdb runs in a terminal.
 	AllowSetup bool
+	// AllowInvalid continues if a value has the wrong type, e.g. a rating that is not a number.
+	AllowInvalid bool
 }
 
 // InitWith loads the config. The config file is searched in this order:
@@ -87,8 +89,8 @@ func InitWith(opts InitOptions) {
 		}
 	}
 
-	if err := viper.Unmarshal(&AppConfig); err != nil {
-		fmt.Fprintf(os.Stderr, "FATAL: cannot convert config: %v\n", err)
+	if err := viper.Unmarshal(&AppConfig); err != nil && !opts.AllowInvalid {
+		fmt.Fprintf(os.Stderr, "FATAL: cannot convert config: %v\nRun `tmdb config get` to find the wrong value.\n", err)
 		os.Exit(1) // critical error, the program has to stop
 	}
 
@@ -120,7 +122,7 @@ func resolveConfigFile(opts InitOptions) string {
 		for _, problem := range loc.Problems {
 			fmt.Fprintf(os.Stderr, "WARNING: %s\n", problem)
 		}
-		fmt.Fprintln(os.Stderr, "Run `tmdb init` to create a new config file.")
+		fmt.Fprintln(os.Stderr, "Run `tmdb config init` to create a new config file.")
 		return ""
 	}
 
@@ -143,13 +145,13 @@ func resolveConfigFile(opts InitOptions) string {
 		if path := offerSetup(loc.HomePath); path != "" {
 			return path
 		}
-		fmt.Fprintln(os.Stderr, "Continuing with environment variables and defaults. Run `tmdb init` to create the config later.")
+		fmt.Fprintln(os.Stderr, "Continuing with environment variables and defaults. Run `tmdb config init` to create the config later.")
 		return ""
 	}
 
 	fmt.Fprintf(os.Stderr, "%s Using environment variables and defaults.", notFound)
 	if loc.HomePath != "" {
-		fmt.Fprint(os.Stderr, " Run `tmdb init` to create a config.")
+		fmt.Fprint(os.Stderr, " Run `tmdb config init` to create a config.")
 	}
 	fmt.Fprintln(os.Stderr)
 	return ""

@@ -156,7 +156,10 @@ func ConfigFilePath() (string, error) {
 
 // ActiveFile returns the config file that is used right now, or "" if there is none.
 // It only looks at the files and has no side effects, so it is safe for help output.
-func ActiveFile() string {
+func ActiveFile() string { return FindFiles().Path }
+
+// FindFiles is Locate for the current folder and the config folder of the user.
+func FindFiles() Located {
 	workDir, err := os.Getwd()
 	if err != nil {
 		workDir = "."
@@ -167,7 +170,7 @@ func ActiveFile() string {
 		configDir = ""
 	}
 
-	return Locate(workDir, configDir).Path
+	return Locate(workDir, configDir)
 }
 
 // Located is the result of looking for a config file.

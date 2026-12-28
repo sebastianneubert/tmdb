@@ -23,10 +23,10 @@ go build -o tmdb cmd/main.go # or make build
 ## Setup
 
 1. Get an API key from TMDB: https://www.themoviedb.org/settings/api
-2. Run `tmdb init`. It asks for your API key and preferences, based on `.env.example`, and stores them in
+2. Run `tmdb config init`. It asks for your API key and preferences, based on `.env.example`, and stores them in
    `~/.config/tmdb/.env` (or `$XDG_CONFIG_HOME/tmdb/.env`). From then on `tmdb` works from every folder.
    If there is no config yet, the first `tmdb` command in a terminal offers to do this for you.
-3. Adjust your preferences any time by editing that file:
+3. Adjust your preferences any time with `tmdb config set`, or by editing that file:
 
     ```dotenv
     # tmdb version 0.7.0
@@ -54,11 +54,26 @@ go build -o tmdb cmd/main.go # or make build
 3. environment variables and defaults (environment variables always override values from a file)
 
 A `.env` file is only used if it starts with the header `# tmdb version x.y.z`. This makes sure that a `.env` of
-another project is never read by accident. `tmdb init` writes the header for you. The header is also checked
-for compatibility: files from a newer tmdb or from a too old tmdb are not used, and tmdb tells you to run `tmdb init`.
+another project is never read by accident. `tmdb config init` writes the header for you. The header is also checked
+for compatibility: files from a newer tmdb or from a too old tmdb are not used, and tmdb tells you to run
+`tmdb config init`.
 
-If you already have a `.env` from an older version, add `# tmdb version 0.7.0` as its first line, or run `tmdb init`.
+If you already have a `.env` from an older version, add `# tmdb version 0.7.0` as its first line, or run `tmdb config init`.
 Set `DEBUG=true` to see which file is used. `tmdb --version` shows the installed version.
+
+### Show and change settings
+
+```bash
+tmdb config get                                   # the config file in use, all settings and where they were set
+tmdb config get region                            # only the value
+tmdb config set region BE
+tmdb config set providers "Netflix,Disney Plus"
+tmdb config set language ""                       # use the language of the region again
+tmdb config set api-key                           # asks for the key
+```
+
+`config set` checks the value and only changes this setting in the config file in use, comments and all other lines stay
+the same. The flags `--region` and `--language` never change the file, they only apply to one call.
 
 ## Usage
 
@@ -198,5 +213,5 @@ The index is the number shown in the list. The order can change, because it depe
 
 - [ ] caching of API responses to reduce load times and API calls
 - [ ] "fomo" command. List movies leaving streaming services soon.
-- [x] generate .env file with setup command (`tmdb init`)
+- [x] generate .env file with setup command (`tmdb config init`)
 - [x] list possible streaming services

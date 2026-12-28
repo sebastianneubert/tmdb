@@ -39,7 +39,7 @@ func init() {
 	addCompletionToConfig()
 	rootCmd.AddCommand(movedToConfig(newGenresCmd()))
 	rootCmd.AddCommand(movedToConfig(newProvidersCmd()))
-	rootCmd.AddCommand(initCmd)
+	rootCmd.AddCommand(hidden(newInitCmd()))
 }
 
 // commandsWithoutConfig never need a config file. For them the config is loaded silently and
@@ -80,7 +80,13 @@ func initConfig() {
 		}
 	}
 
-	config.InitWith(config.InitOptions{Quiet: quiet, AllowSetup: !quiet})
+	// get and set are the way to find and to correct a wrong value. set reports a missing file itself.
+	forSettings := cmd == getCmd || cmd == setCmd
+	config.InitWith(config.InitOptions{
+		Quiet:        quiet || cmd == setCmd,
+		AllowSetup:   !quiet && !forSettings,
+		AllowInvalid: forSettings,
+	})
 }
 
 func activeConfigHint() string {

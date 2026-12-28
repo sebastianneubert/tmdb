@@ -1,0 +1,231 @@
+package commands
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/charmbracelet/x/term"
+	"github.com/sebastianneubert/tmdb/internal/config"
+	"github.com/sebastianneubert/tmdb/internal/display"
+	"github.com/spf13/cobra"
+)
+
+var getCmd = &cobra.Command{
+	Use:   "get [name]",
+	Short: "Show your settings and where they come from.",
+	Long: `Display the config file in use and all settings with their value and where it was set: in the
+config file, by an environment variable, or the default of tmdb.
+
+With a name it only prints the value, for example for scripts. The API key is never shown
+completely.
+
+Examples:
+  tmdb config get
+  tmdb config get region`,
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeSettingNames,
+	RunE:              runGet,
+}
+
+var setCmd = &cobra.Command{
+	Use:   "set <name> <value>",
+	Short: "Change a setting in your config file.",
+	Long: `Check a value and save it in the config file in use. Everything else in the file stays the same.
+
+The API key is not an argument, because it would end up in the history of your shell: tmdb asks
+for it, or reads it from a pipe. An empty language removes the setting, so that the language of
+your region is used again.
+
+Examples:
+  tmdb config set region BE
+  tmdb config set providers "Netflix,Disney Plus"
+  tmdb config set language ""
+  tmdb config set api-key`,
+	Args:              checkSetArgs,
+	ValidArgsFunction: completeSettingNames,
+	RunE:              runSet,
+}
+
+func completeSettingNames(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+	var names []string
+	if len(args) == 0 {
+		for _, s := range config.Settings() {
+			names = append(names, s.Name)
+		}
+	}
+	return names, cobra.ShellCompDirectiveNoFileComp
+}
+
+func runGet(cmd *cobra.Command, args []string) error {
+	if len(args) == 1 {
+		s, err := config.FindSetting(args[0])
+		if err != nil {
+			return err
+		}
+		value, _, problem := describeSetting(s)
+		display.Println(value)
+		return problem
+	}
+
+	files := config.FindFiles()
+	description := "Config file: " + shortPath(files.Path)
+	if files.Path == "" {
+		description = "No config file, create one with `tmdb config init`"
+	}
+
+	var rows []display.SettingRow
+	var problems []error
+	for _, s := range config.Settings() {
+		value, source, problem := describeSetting(s)
+		rows = append(rows, display.SettingRow{Name: s.Name, Value: value, Source: source, Wrong: problem != nil})
+		if problem != nil {
+			problems = append(problems, problem)
+		}
+	}
+
+	display.PrintListHeader("🔧", "Settings", description)
+	display.PrintSettings(rows)
+	display.Println()
+	for _, problem := range problems {
+		display.PrintWarning(problem.Error())
+	}
+	if files.Path != "" && files.SkippedLocal != "" {
+		display.PrintHint(files.SkippedLocal)
+	}
+	display.PrintHint("Change one with: tmdb config set region BE")
+	return nil
+}
+
+// describeSetting returns the value of a setting, where it was set, and what is wrong with it.
+func describeSetting(s config.Setting) (value, source string, problem error) {
+	value, from := s.Value()
+	_, problem = s.Parse(value)
+
+	switch from {
+	case config.FromEnvironment:
+		source = "environment variable " + s.Key
+	case config.FromFile:
+		source = "config file"
+	default:
+		source = "default"
+	}
+
+	switch {
+	case s.Name == config.APIKeySetting && value == "":
+		return "not set", "", problem
+	case s.Name == config.APIKeySetting:
+		return maskKey(value), source, problem
+	case s.Key == config.LanguageSetting && strings.TrimSpace(value) == "":
+		region := config.Get().Region
+		if config.CheckRegion(region) != nil {
+			return "", "unknown, because the region is wrong", nil
+		}
+		return config.LanguageForRegion(region), "language of the region", nil
+	}
+	return value, source, problem
+}
+
+// maskKey only leaves the end of the API key, to tell several keys apart.
+func maskKey(key string) string {
+	const visible = 4
+	if len(key) < 4*visible {
+		return "****"
+	}
+	return "****" + key[len(key)-visible:]
+}
+
+func checkSetArgs(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return errors.New("name and value are missing, e.g. tmdb config set region BE")
+	}
+	s, err := config.FindSetting(args[0])
+	switch {
+	case err != nil:
+		return err
+	case s.Name == config.APIKeySetting && len(args) > 1:
+		return errors.New("the API key must not be an argument, it would end up in the history of your shell. Run `tmdb config set api-key`, it asks for the key")
+	case s.Name == config.APIKeySetting:
+		return nil
+	case len(args) == 1:
+		return fmt.Errorf("the value is missing: tmdb config set %s <value>", s.Name)
+	case len(args) > 2:
+		return fmt.Errorf("too many values, use quotes: tmdb config set %s %q", s.Name, strings.Join(args[1:], " "))
+	}
+	return nil
+}
+
+func runSet(cmd *cobra.Command, args []string) error {
+	s, err := config.FindSetting(args[0])
+	if err != nil {
+		return err
+	}
+
+	path := config.ActiveFile()
+	if path == "" {
+		return errors.New("there is no config file that can be changed, create one with `tmdb config init`")
+	}
+
+	var value string
+	if s.Name == config.APIKeySetting {
+		if value, err = readAPIKey(cmd.InOrStdin()); err != nil {
+			return err
+		}
+	} else {
+		value = args[1]
+	}
+	if value, err = s.Parse(strings.TrimSpace(value)); err != nil {
+		return err
+	}
+	if err := config.SaveSetting(path, s, value); err != nil {
+		return err
+	}
+
+	switch {
+	case s.Name == config.APIKeySetting:
+		value = maskKey(value)
+	case value == "":
+		value = "(language of the region)"
+	}
+	display.PrintSuccess(fmt.Sprintf("Saved %s: %s", s.Name, value))
+	display.PrintHint(shortPath(path))
+	if s.InEnvironment() {
+		display.PrintWarning("The environment variable " + s.Key + " is set and overrides the config file")
+	}
+	return nil
+}
+
+// readAPIKey asks for the API key without showing it, or reads it from a pipe.
+func readAPIKey(in io.Reader) (string, error) {
+	if f, ok := in.(*os.File); ok && term.IsTerminal(f.Fd()) {
+		fmt.Fprint(os.Stderr, "API key (https://www.themoviedb.org/settings/api): ")
+		key, err := term.ReadPassword(f.Fd())
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", fmt.Errorf("reading the API key: %w", err)
+		}
+		return string(key), nil
+	}
+
+	key, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("reading the API key: %w", err)
+	}
+	return key, nil
+}
+
+// shortPath replaces the home folder with ~.
+func shortPath(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
+		return filepath.Join("~", rest)
+	}
+	return path
+}

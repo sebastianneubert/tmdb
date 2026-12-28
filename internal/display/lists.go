@@ -99,6 +99,40 @@ func PrintCodeRows(rows []CodeRow) {
 	}
 }
 
+// SettingRow is a setting in a table.
+type SettingRow struct {
+	Name   string
+	Value  string
+	Source string // where the value was set
+	Wrong  bool   // the value is not valid
+}
+
+// PrintSettings prints a table with the value and the source of every setting.
+func PrintSettings(rows []SettingRow) {
+	nameWidth, valueWidth := lipgloss.Width("Setting"), lipgloss.Width("Value")
+	for _, r := range rows {
+		nameWidth = max(nameWidth, lipgloss.Width(r.Name))
+		valueWidth = max(valueWidth, lipgloss.Width(r.Value))
+	}
+	Println("   " + HeadingStyle.Render(padRight("Setting", nameWidth)+"  "+padRight("Value", valueWidth)+"  Set in"))
+	for _, r := range rows {
+		name, value := "   "+padRight(r.Name, nameWidth), padRight(r.Value, valueWidth)
+		if r.Wrong {
+			name, value = " "+FailureStyle.Render("! "+padRight(r.Name, nameWidth)), FailureStyle.Render(value)
+		}
+		line := name + "  " + value
+		if r.Source != "" {
+			line += "  " + MutedStyle.Render(r.Source)
+		}
+		Println(line)
+	}
+}
+
+// PrintSuccess prints that something was done.
+func PrintSuccess(text string) {
+	Println(SuccessStyle.Render("✓ " + text))
+}
+
 // PrintWarning prints a message that needs attention but is not an error.
 func PrintWarning(text string) {
 	Println(FailureStyle.Render("! " + text))

@@ -114,7 +114,7 @@ func Setup(in *bufio.Reader, out io.Writer, template, path string) error {
 
 	var content strings.Builder
 	fmt.Fprintf(&content, "# tmdb version %s\n", headerVersion())
-	content.WriteString("# Created by tmdb. Edit the values or run `tmdb init` to create this file again.\n")
+	content.WriteString("# Created by tmdb. Change values with `tmdb config set`, or run `tmdb config init` to create this file again.\n")
 
 	var help []string
 	for _, line := range strings.Split(strings.TrimRight(template, "\r\n"), "\n") {
@@ -200,19 +200,26 @@ func askSetting(in *bufio.Reader, out io.Writer, key, def string, help []string,
 			continue
 		}
 		if answer != "" {
-			err := validateLike(def, answer)
-			if key == regionName {
-				err = CheckRegion(answer)
-			}
+			parsed, err := parseSetting(key, def, answer)
 			if err != nil {
 				fmt.Fprintln(out, err)
 				continue
 			}
+			answer = parsed
 		}
 
 		fmt.Fprintln(out)
 		return answer, nil
 	}
+}
+
+// parseSetting checks a value like `tmdb config set`. Settings that this command does not know only
+// have to look like the default.
+func parseSetting(key, def, value string) (string, error) {
+	if s, err := FindSetting(key); err == nil {
+		return s.Parse(value)
+	}
+	return value, validateLike(def, value)
 }
 
 // SetupFromDist runs Setup with the dist file .env.example that is embedded in the binary.
