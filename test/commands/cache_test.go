@@ -42,9 +42,11 @@ func TestNoCacheAsksAgain(t *testing.T) {
 func TestCacheDir(t *testing.T) {
 	t.Setenv("HOME", "/home/me")
 	t.Setenv("USERPROFILE", "/home/me")
-	t.Setenv("XDG_CACHE_HOME", "")
-	if got, want := config.CacheDir(), filepath.Join("/home/me", ".cache", "tmdb"); got != want {
-		t.Errorf("CacheDir() = %s, want %s", got, want)
+	for _, unusable := range []string{"", "relative/path"} {
+		t.Setenv("XDG_CACHE_HOME", unusable)
+		if got, want := config.CacheDir(), filepath.Join("/home/me", ".cache", "tmdb"); got != want {
+			t.Errorf("CacheDir() with %q = %s, want %s", unusable, got, want)
+		}
 	}
 	t.Setenv("XDG_CACHE_HOME", "/x")
 	if got, want := config.CacheDir(), filepath.Join("/x", "tmdb"); got != want {

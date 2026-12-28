@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -94,6 +95,66 @@ func TestCacheRefreshReplacesTheSavedResponse(t *testing.T) {
 	s.wantRequests(t, 2)
 	if files := savedFiles(t, dir); len(files) != 1 {
 		t.Errorf("files = %v, want one", files)
+	}
+}
+
+// A new response always replaces the old one, even if it cannot be saved. An error does not.
+func TestCacheDoesNotKeepOutdatedResponses(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(s *cacheServer, dir string)
+		kept   bool
+	}{
+		"max-age=0": {func(s *cacheServer, _ string) { s.header = map[string]string{"Cache-Control": "public, max-age=0"} }, false},
+		"no-store":  {func(s *cacheServer, _ string) { s.header = map[string]string{"Cache-Control": "no-store"} }, false},
+		"no header": {func(s *cacheServer, _ string) { s.header = nil }, false},
+		"error 500": {func(s *cacheServer, _ string) { s.status = 500 }, true},
+		"no JSON":   {func(s *cacheServer, _ string) { s.body = "<html>" }, true},
+		"no server": {func(s *cacheServer, _ string) { s.CloseClientConnections(); s.Close() }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, dir := newCacheServer(t), t.TempDir()
+			s.genres(t, dir, "k", "de", false)
+			tt.change(s, dir)
+			if err := s.genres(t, dir, "k", "de", true); (err != nil) != tt.kept {
+				t.Errorf("error = %v", err)
+			}
+			if files := savedFiles(t, dir); (len(files) == 1) != tt.kept {
+				t.Errorf("files = %v, kept should be %v", files, tt.kept)
+			}
+		})
+	}
+}
+
+func TestCacheThatCannotBeWrittenDoesNotKeepOutdatedResponses(t *testing.T) {
+	s, dir := newCacheServer(t), t.TempDir()
+	s.genres(t, dir, "k", "de", false)
+	// a folder with the name of the saved response: the new one cannot replace it
+	path := savedFiles(t, dir)[0]
+	if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.genres(t, dir, "k", "de", true); err != nil {
+		t.Fatal(err)
+	}
+	if files := savedFiles(t, dir); len(files) != 0 {
+		t.Errorf("files = %v, want none", files)
+	}
+}
+
+func TestClearCacheReportsOneError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs unix permissions")
+	}
+	s, dir := newCacheServer(t), t.TempDir()
+	s.genres(t, dir, "k", "de", false)
+	s.genres(t, dir, "k", "fr", false)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	err := api.ClearCache(dir)
+	if err == nil || !strings.HasPrefix(err.Error(), "cannot delete 2 of 2 files: ") || strings.Contains(err.Error(), "\n") {
+		t.Errorf("unexpected error %v", err)
 	}
 }
 

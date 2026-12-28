@@ -59,7 +59,7 @@ func runClearCache(cmd *cobra.Command, args []string) error {
 	}
 
 	if err := api.ClearCache(dir); err != nil {
-		return fmt.Errorf("cannot delete all files: %w", err)
+		return err
 	}
 	display.PrintSuccess("Deleted")
 	return nil

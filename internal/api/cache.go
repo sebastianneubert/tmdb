@@ -79,14 +79,23 @@ func (c *cache) load(url string) ([]byte, bool) {
 	return body, err == nil
 }
 
-// save keeps a response. A complete file replaces the old one, so another tmdb never reads a part.
+// save replaces the saved response for a URL by a new one. If the new one must not or cannot be
+// saved, the old one is deleted, because it is outdated.
 func (c *cache) save(url string, body []byte, header http.Header) {
-	valid := lifetime(header)
-	if c == nil || valid <= 0 {
+	if c == nil {
 		return
 	}
+	valid := lifetime(header)
+	if valid <= 0 || !c.write(url, body, valid) {
+		os.Remove(c.path(url))
+	}
+}
+
+// write creates the file for a response and reports whether it worked. A complete file replaces the
+// old one, so another tmdb never reads a part.
+func (c *cache) write(url string, body []byte, valid time.Duration) bool {
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
-		return
+		return false
 	}
 	c.cleanUp.Do(c.removeExpired)
 
@@ -97,7 +106,7 @@ func (c *cache) save(url string, body []byte, header http.Header) {
 
 	f, err := os.CreateTemp(c.dir, cacheTemp) // has the permissions 0600
 	if err != nil {
-		return
+		return false
 	}
 	_, err = f.Write(data.Bytes())
 	err = errors.Join(err, f.Close())
@@ -111,6 +120,7 @@ func (c *cache) save(url string, body []byte, header http.Header) {
 	if err != nil {
 		os.Remove(f.Name())
 	}
+	return err == nil
 }
 
 // removeExpired deletes the responses that are not valid any more, and what a canceled tmdb left.
@@ -164,13 +174,21 @@ func CacheSize(dir string) (count int, size int64, err error) {
 // ClearCache deletes all saved responses in a folder, and nothing else.
 func ClearCache(dir string) error {
 	files, err := cacheFiles(dir)
+	if err != nil {
+		return err
+	}
+	failed := 0
 	for _, file := range files {
 		// another tmdb can be faster
 		if e := os.Remove(filepath.Join(dir, file.Name())); e != nil && !errors.Is(e, fs.ErrNotExist) {
-			err = errors.Join(err, e)
+			failed++
+			err = e
 		}
 	}
-	return err
+	if failed > 0 {
+		return fmt.Errorf("cannot delete %d of %d files: %w", failed, len(files), err)
+	}
+	return nil
 }
 
 func expired(info os.FileInfo, now time.Time) bool {

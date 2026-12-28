@@ -146,9 +146,10 @@ func ConfigDir() (string, error) {
 }
 
 // CacheDir returns the folder for saved responses of TMDb: $XDG_CACHE_HOME/tmdb if XDG_CACHE_HOME
-// is set, otherwise ~/.cache/tmdb. It is empty if there is no home folder.
+// is set, otherwise ~/.cache/tmdb. A relative path is ignored, it would mean another cache in every
+// folder. The result is empty if there is no home folder.
 func CacheDir() string {
-	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
+	if xdg := os.Getenv("XDG_CACHE_HOME"); filepath.IsAbs(xdg) {
 		return filepath.Join(xdg, "tmdb")
 	}
 	home, err := os.UserHomeDir()
